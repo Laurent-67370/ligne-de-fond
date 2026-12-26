@@ -239,6 +239,11 @@ def build(d):
         K['fp'] = np.repeat((1 - np.linspace(0, 1, m_)) * .285, n_); parts.append(K)
     CL = join(parts)
     # ---- skin: what the clothes and the shoes leave visible. The head gets its own, larger, unwrapping
+    # Expressions, as offsets per vertex: effort, closed eyes, joy
+    un = lambda n: sum(w_ * target(f'expression/units/{r_}/{n}') for r_, w_ in zip(('caucasian', 'african', 'asian'), k['race']) if w_)
+    both = lambda n: un(n.replace('*', 'left')) + un(n.replace('*', 'right'))
+    EX = [.42 * un('mouth-open') + .55 * un('mouth-retraction') + .9 * both('eyebrows-*-down') + .55 * both('eye-*-slit') + .5 * both('nose-*-elevation'), both('eye-*-closure'), .9 * un('mouth-corner-puller') + .16 * un('mouth-open') + .25 * both('eye-*-slit') + .3 * both('eyebrows-*-up')]
+    P['ex'] = np.concatenate([e_ * [-sc, sc, -sc] for e_ in EX], 1)[u[:, 0]] * (body['w'][:, 20:21] > .5)
     ank = j['ank'][0][1]; P['vis'] = np.minimum(np.minimum(.022 - shirt, .03 - short), p[:, 1] - (ank + .05)); SK = clip(P, P['vis']); SK['n'] = np.zeros_like(SK['v'])
     hp = SK['v'] - [0, 0, j['head'][2] - .012]; ang = np.arctan2(hp[:, 0], -hp[:, 2]); ish = (SK['w'][:, 20] + SK['w'][:, 3] > .5) & (SK['v'][:, 1] > neckc[1] - .01); fh = ish[SK['F']].all(1)
     corner = SK['F'][fh]; cen = SK['v'][corner].mean(1) - [0, 0, j['head'][2] - .012]; ca = np.arctan2(cen[:, 0], -cen[:, 2]); aa = ang[corner]; aa = np.where(aa - ca[:, None] > np.pi, aa - 2 * np.pi, np.where(aa - ca[:, None] < -np.pi, aa + 2 * np.pi, aa)); aa = np.clip(aa, -np.pi, np.pi)
@@ -375,6 +380,11 @@ def build(d):
         N = len(G['v']); assert N < 65536; wi = np.argsort(-G['w'], 1)[:, :4]; ww = np.take_along_axis(G['w'], wi, 1); ww = np.round(ww / ww.sum(1, keepdims=True) * 255); ww[:, 0] += 255 - ww.sum(1); e = {'n': N, 'i': [put(G['F'], '<u2'), G['F'].size], 'p': put(np.round(G['v'] * 16000), '<i2'), 'nm': put(np.c_[np.round(G['n'] * 127), np.zeros(N)], 'i1'), 'si': put(wi, 'u1'), 'sw': put(ww, 'u1')}; tris += len(G['F'])
         if 'uv' in G: e['uv'] = put(G['uv'], '<f4')
         if 'c' in G: cc = G['c']; cc = np.c_[cc, np.ones(N)] if cc.shape[1] == 3 else cc; e['c'] = put(np.clip(cc, 0, 1) * 255, 'u1')
+        if 'ex' in G: # sparse: vertex list, then positions and normals as signed bytes
+            ex = G['ex']; ix = np.where(np.abs(ex).max(1) > 2e-5)[0]; ks_ = [float(np.abs(ex[:, 3 * i:3 * i + 3]).max()) for i in range(3)]; n0 = normals(G)
+            q_ = G['v']; lipv = (G['lip'] > .45) & (np.abs(q_[:, 0]) < .03) & (G['ao'] > .3); lx, ly, lz = q_[lipv].mean(0); front = np.array([q_[lipv][np.argsort(np.abs(q_[lipv][:, 0] - x_))[:12], 2].min() for x_ in q_[:, 0]])
+            mo = np.where((np.abs(q_[:, 0]) < .04) & (np.abs(q_[:, 1] - ly) < .035) & (q_[:, 2] > front + .0025) & (q_[:, 2] < lz + .08) & (G['ao'] < .42))[0]; print('   mouth', len(mo), flush=True); e['mo'] = [len(mo), put(mo, 'u2')]
+            e['ex'] = {'n': len(ix), 'k': ks_, 'i': put(ix, 'u2'), 'm': [[put(np.round(ex[ix, 3 * i:3 * i + 3] / ks_[i] * 127), 'i1'), put(np.round(np.clip((normals({**G, 'v': G['v'] + ex[:, 3 * i:3 * i + 3]}) - n0)[ix] / 2, -1, 1) * 127), 'i1')] for i in range(3)]}
         meta['parts'][n_] = e
     js = json.dumps(meta, separators=(',', ':')).encode(); js += b' ' * (-len(js) % 4); open(f"{OUT}/{d['id']}.bin", 'wb').write(struct.pack('<I', len(js)) + js + buf); print('  ', tris, 'triangles', {n_: len(G['F']) for n_, G in PT.items()}, len(buf) // 1024, 'Ko', flush=True)
 

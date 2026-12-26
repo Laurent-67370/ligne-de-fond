@@ -27,6 +27,13 @@ function geo({ b, o }, e) {
   const nm = new Int8Array(b, o + e.nm, n * 4), N = new Float32Array(n * 3); for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) N[i * 3 + k] = nm[i * 4 + k] / 127; g.setAttribute('normal', new T.BufferAttribute(N, 3));
   at('skinIndex', Uint8Array, e.si, 4, false); at('skinWeight', Uint8Array, e.sw, 4, true); if (e.uv !== undefined) at('uv', Float32Array, e.uv, 2, false);
   if (e.c !== undefined) { const c = new Uint8Array(b, o + e.c, n * 4), C = new Float32Array(n * 4); for (let i = 0; i < n * 4; i++) C[i] = i % 4 === 3 ? c[i] / 255 : lin[c[i]]; g.setAttribute('color', new T.BufferAttribute(C, 4)); }
+  if (e.mo) { // the inside of the mouth is dark
+    const C = new Uint8Array(n * 3).fill(255); for (const i of new Uint16Array(b, o + e.mo[1], e.mo[0])) C.set([46, 10, 10], i * 3); g.setAttribute('color', new T.BufferAttribute(C, 3, true));
+  }
+  if (e.ex) { // expressions: effort, closed eyes, joy
+    const x = e.ex, ix = new Uint16Array(b, o + x.i, x.n), un = (off, k) => { const v = new Int8Array(b, o + off, x.n * 3), A = new Float32Array(n * 3); for (let i = 0; i < x.n; i++) for (let j = 0; j < 3; j++) A[ix[i] * 3 + j] = v[i * 3 + j] / 127 * k; return new T.BufferAttribute(A, 3); };
+    g.morphTargetsRelative = true; g.morphAttributes.position = x.m.map((m, i) => un(m[0], x.k[i])); g.morphAttributes.normal = x.m.map(m => un(m[1], 2));
+  }
   return g;
 }
 function tex(n, srgb = true, wrap = false) { const t = new T.Texture(pics[n]); t.needsUpdate = true; if (srgb) t.colorSpace = T.SRGBColorSpace; t.anisotropy = 4; if (wrap) t.wrapS = t.wrapT = T.RepeatWrapping; return t; }
@@ -34,7 +41,7 @@ function tex(n, srgb = true, wrap = false) { const t = new T.Texture(pics[n]); t
 export function makeBody(d, root) {
   const c = cache[d.id], { m } = c, j = {}; for (const [k, v] of Object.entries(m.j)) j[k] = Array.isArray(v[0]) ? v.map(V) : V(v);
   const S = o => new T.MeshStandardMaterial(o), mats = {
-    skin: S({ map: tex(d.id + '-skin'), roughness: .5 }), cloth: S({ map: tex(d.id + '-cloth'), normalMap: tex(d.id + '-folds', false), roughness: .88, side: T.DoubleSide }),
+    skin: S({ map: tex(d.id + '-skin'), vertexColors: true, roughness: .5 }), cloth: S({ map: tex(d.id + '-cloth'), normalMap: tex(d.id + '-folds', false), roughness: .88, side: T.DoubleSide }),
     plain: S({ vertexColors: true, roughness: .62 }), eyes: S({ map: tex('eye'), roughness: .12 }),
     hair: S({ map: tex('strands', false, true), vertexColors: true, color: d.hair, roughness: .68, alphaTest: .2, side: T.DoubleSide }) };
   mats.tail = mats.hair; mats.tie = mats.plain;
@@ -59,7 +66,7 @@ export function makeBody(d, root) {
   }
   let tail = null; if (meshes.tail) { tail = new T.Group(); tail.add(meshes.tail, meshes.tie); tail.position.copy(V(m.tie)).sub(j.head); bones[B.head].add(tail); }
   const inv = q => q.clone().invert(), len = (a, b) => a.distanceTo(b);
-  return { bones, tail, mats: Object.values(mats), hs: m.hs, hipY: mid.y, hip: Math.abs(j.hip[0].x), ank: j.ank[0].y, eye: m.eyeUp - j.head.y,
+  return { bones, tail, face: meshes.skin.morphTargetInfluences || [0, 0, 0], mats: Object.values(mats), hs: m.hs, hipY: mid.y, hip: Math.abs(j.hip[0].x), ank: j.ank[0].y, eye: m.eyeUp - j.head.y,
     th: len(j.hip[0], j.knee[0]), shn: len(j.knee[0], j.ank[0]), up: len(j.sh[0], j.elb[0]), fo: len(j.elb[0], j.wr[0]),
     toBelly: j.belly.clone().sub(mid), toChest: j.chest.clone().sub(j.belly), toNeck: j.neck.clone().sub(j.chest), toHead: j.head.clone().sub(j.neck), toClav: j.clav.map(p => p.clone().sub(j.chest)), toSh: j.sh.map(p => p.clone().sub(j.chest)),
     grip: [0, 1].map(i => j.grip[i].clone().sub(j.wr[i]).applyQuaternion(inv(bind[B.haR + i].q))), twist: [0, 1].map(i => inv(bind[B.haR + i].q).multiply(bind[B.foR + i].q)),
