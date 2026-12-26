@@ -50,6 +50,7 @@ Dans un navigateur : `python3 -m http.server` dans ce dossier, puis `http://loca
 - Jeu en ligne : `src/duel.js` synchronise les deux moitiés du match (chaque téléphone reste maître de son joueur, la balle envoyée est un peu ralentie pour cacher le trajet du réseau), `src/net.js` relie les téléphones (WebRTC, rendez-vous et relais du service public PeerJS). Si le format des messages change, augmenter `PROTO` dans `src/main.js`.
 - `node tools/net.mjs` : joue des matchs entiers sur de mauvais réseaux simulés et vérifie que les deux côtés sont d'accord.
 - `node tools/duo.mjs <dossier>` : deux vraies copies du jeu se rejoignent par code et jouent (demande `npm i --no-save peer`).
+- `node tools/friends.mjs <dossier>` : deux copies qui se sont déjà rencontrées s'invitent sans code (acceptée, refusée, annulée, absent, occupé).
 - `node tools/view.mjs <dossier> [caméra]` : taille des joueurs à l'écran, et vérifie qu'ils restent dans l'image sur chaque court.
 - `node tools/swing.mjs <dossier> [joueur]` : mesure chaque coup (précision du contact, enchaînement hanches, épaules, raquette, fluidité).
 - `node tools/faces.mjs <dossier>` : planche des expressions du visage.

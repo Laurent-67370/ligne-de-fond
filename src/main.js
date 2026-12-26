@@ -4,7 +4,7 @@ import { FORMATS } from './rules.js';
 import { PLAYERS, COURTS, LEVELS } from './data.js';
 import { Match } from './match.js';
 import { Duel } from './duel.js';
-import { Room } from './net.js';
+import { Room, Bell } from './net.js';
 import { Athlete } from './athlete.js';
 import { preload } from './body.js';
 await preload(PLAYERS.map(p => p.id));
@@ -12,7 +12,7 @@ import { buildVenue, loadCrowd } from './venue.js';
 await loadCrowd();
 import * as snd from './audio.js';
 import { VERSION } from './version.js';
-import { TABS, rail, icon, face, list, pickPlayer, pickCourt, seg, bars, stage, helpTabs, helpBody, EMO, emoBar, nameField, digits, keypad, seat } from './ui.js';
+import { TABS, rail, icon, face, list, pickPlayer, pickCourt, seg, bars, stage, helpTabs, helpBody, EMO, emoBar, friendCard, nameField, digits, keypad, seat } from './ui.js';
 import { inp, handlers, poll, bindTouch } from './input.js';
 
 const $ = s => document.querySelector(s), clamp = (v, a, b) => v < a ? a : v > b ? b : v, mix = (a, b, k) => a + (b - a) * k;
@@ -79,6 +79,10 @@ function aimCam(kind, s, dt, snap) {
 
 // ================================================================= match shell
 let M = null, mode = 'menu', rec = [], acc = 0, pauseAfter = 0, camSnap = true, ccView = null, rp = null, tour = null, duel = null, menuCam = 21, stepPh = 0, aim = null, showKey = '';
+// Who I am to my friends, the friends I have met online, and every match played against them
+const myId = (() => { let v = localStorage.getItem('ldf.id'); if (!/^[a-z0-9]{24}$/.test(v || '')) { v = [...crypto.getRandomValues(new Uint8Array(24))].map(b => 'abcdefghijklmnopqrstuvwxyz012345'[b & 31]).join(''); localStorage.setItem('ldf.id', v); } return v; })();
+const loadList = k => { try { const a = JSON.parse(localStorage.getItem(k)); return Array.isArray(a) ? a : []; } catch { return []; } };
+let friends = loadList('ldf.friends'), bell = null, inv = null, invS = '', ask = null, muted = '', duelsOf = null, forget = false;
 let room = null, foe = null, duo = '', typed = '', nready = false, gameId = 0, go = null, emo = [0, 0], emoGot = 0, sentT = 0, rtt = 0, duoErr = '';
 const tag = p => p.name.split(' ').at(-1).toUpperCase();
 function startMatch(o) {
@@ -173,7 +177,7 @@ function tickReplay(dt) {
 
 // ================================================================= menus
 let scr = '', back = null, tab = '', helpTab = '', dropAsk = false;
-const focusKey = b => b && ['go', 'set', 'inc', 'dec', 'help'].filter(k => b.dataset[k]).map(k => `[data-${k}="${b.dataset[k]}"]`)[0];
+const focusKey = b => b && ['go', 'set', 'inc', 'dec', 'help', 'inv', 'duels'].filter(k => b.dataset[k]).map(k => `[data-${k}="${b.dataset[k]}"]`)[0];
 function screen(html, onBack = null, cls = '') {
   const e = $('#screen'), same = html && scr === (cls || 'x'), y = e.querySelector('.pane,.full')?.scrollTop, was = same && focusKey($('#screen .nav')); scr = html ? cls || 'x' : ''; back = onBack; e.innerHTML = html; e.classList.toggle('in', !same);
   if (same && y) e.querySelector('.pane,.full').scrollTop = y; // changing a setting keeps the place
@@ -187,7 +191,7 @@ function home() {
   tour = null; menuCam = 21; rivals(); showcase(); const t = loadTour(), R = load('ldf.rec', { w: 0, l: 0 }), n = R.w + R.l;
   tabbed('home', `<h1>Ligne de Fond</h1><p class="lead">${n ? `Bon retour ! ${plural(R.w, 'victoire')} en ${plural(n, 'match')}.` : 'Bienvenue sur le court !'}</p>
     <div class="hero"><button class="go" data-go="now">${icon('play')}<span>Jouer<small>contre ${PLAYERS[cfg.op].name}</small></span></button><button class="edit" data-go="quick">${icon('edit')}<span>Modifier</span></button></div>
-    <div class="tiles"><button data-go="duo">${icon('duo')}<span>${room?.linked ? `Avec ${foeName()}` : 'Contre un ami'}<small>${room?.linked ? 'Connecté' : 'À distance'}</small></span></button><button data-go="tour">${icon('tour')}<span>Tournoi<small>${t ? `Reprendre : ${ROUNDS[t.r].toLowerCase()}` : 'Trois matchs'}</small></span></button><button data-go="train">${icon('train')}<span>Entraînement<small>${n ? 'Sans score' : 'Pour débuter'}</small></span></button></div>
+    <div class="tiles"><button ${friends.length && !room ? 'data-inv="0"' : 'data-go="duo"'}>${icon('duo')}<span>${room?.linked ? `Avec ${foeName()}` : friends.length ? `Contre ${friends[0].n}` : 'Contre un ami'}<small>${room?.linked ? 'Connecté' : friends.length ? 'Inviter' : 'À distance'}</small></span></button><button data-go="tour">${icon('tour')}<span>Tournoi<small>${t ? `Reprendre : ${ROUNDS[t.r].toLowerCase()}` : 'Trois matchs'}</small></span></button><button data-go="train">${icon('train')}<span>Entraînement<small>${n ? 'Sans score' : 'Pour débuter'}</small></span></button></div>
     <p class="ver">Version ${VERSION}</p>`, stage('me', cfg.me, '', 'Touchez le joueur pour un coup, glissez pour en changer'), 'open');
 }
 let setupKind = 'quick';
@@ -234,19 +238,42 @@ const change = (k, d) => { const n = STEP[k]; set(k, (cfg[k] + d + n) % n); };
 // Both phones keep sending the same small description of the room; the one that opened it starts the match.
 const PROTO = 1, APK = 'https://github.com/Laurent-67370/ligne-de-fond/releases/download/apk/ligne-de-fond.apk';
 const clean = v => String(v ?? '').replace(/[^\p{L}\p{N} .'’-]/gu, '').trim().slice(0, 12), myName = () => clean(cfg.name) || 'Joueur', foeName = () => foe?.n || 'votre ami', int = (v, n) => Number.isInteger(v) && v >= 0 && v < n ? v : 0;
-const tally = () => { const k = load('ldf.duo', {})[foeName()]; return k ? `face à ${foeName()} : ${plural(k.w, 'victoire')}, ${plural(k.l, 'défaite')}` : 'premier match ensemble'; };
+const duoOf = (u, n) => { const D = load('ldf.duo', {}); return D[u] || D[n] || { w: 0, l: 0 }; };
+const tally = () => { const k = duoOf(foe?.u, foeName()); return k ? `face à ${foeName()} : ${plural(k.w, 'victoire')}, ${plural(k.l, 'défaite')}` : 'premier match ensemble'; };
 const ERR = { none: 'Aucune partie avec ce code. Vérifiez-le avec votre ami.', full: 'Cette partie est déjà complète.', noway: 'Vos deux réseaux refusent de se parler. Essayez en Wi-Fi, ou en partage de connexion.', offline: 'Pas de connexion Internet, ou service de rencontre indisponible.', gone: 'La connexion avec votre ami est terminée.' };
 function openRoom(code) {
   leaveRoom(); duoErr = ''; foe = null; nready = false; gameId = 0; go = null; emoGot = 0; emo = [0, 0]; duo = code ? 'join' : 'host';
   room = new Room(code, { state: s => {
     if (ERR[s]) { const inGame = duel && (mode !== 'results'), who = foeName(); room = null; if (duel) { duel = null; if (inGame) { if (mode === 'replay') closeReplay(); M = null; } } duoErr = s === 'gone' && foe ? `${who} a quitté la partie.` : ERR[s]; duo = ''; typed = ''; if (inGame || tab === 'duo' && mode === 'menu') duoScreen(); else if (mode === 'results') { $('[data-go=rematch]')?.remove(); $('#screen .emo')?.remove(); bubble(who, '👋'); } return; }
-    if (s === 'linked' && duo !== 'lobby') { duo = 'lobby'; snd.applause(.4); buzz(60); } if (tab === 'duo' && mode === 'menu') duoScreen();
+    if (s === 'linked') { bell?.hangUp(); inv = null; } if (s === 'linked' && duo !== 'lobby') { duo = 'lobby'; snd.applause(.4); buzz(60); } if (tab === 'duo' && mode === 'menu') duoScreen();
   }, data: roomData });
 }
-function leaveRoom() { room?.close(true); room = foe = null; duo = ''; nready = false; if (duel) duel = null; }
+function leaveRoom() { bell?.hangUp(); inv = null; room?.close(true); room = foe = null; duo = ''; nready = false; if (duel) duel = null; }
+// ---- friends: called by name, without a code
+function meet(f) { const i = friends.findIndex(x => x.u === f.u), o = friends[i]; if (i === 0 && o.n === f.n && o.p === f.p) return; if (i >= 0) friends.splice(i, 1); friends.unshift({ u: f.u, n: f.n, p: f.p }); friends = friends.slice(0, 12); localStorage.setItem('ldf.friends', JSON.stringify(friends)); listen(); }
+function listen() { if (!bell && friends.length) bell = new Bell(myId, rung, st => { if (inv && invS !== st) { invS = st; if (tab === 'duo' && mode === 'menu') duoScreen(); } }); }
+function invite(i) { const f = friends[i]; if (!f) return; listen(); openRoom(null); inv = f; invS = ''; bell.ring(f.u, () => room?.state === 'open' ? { i: room.code, u: myId, n: myName() } : null); duoScreen(); }
+function rung(d, reply) {
+  if (d?.r && inv) { if (d.r === 'no') { const n = inv.n; leaveRoom(); duoErr = `${n} ne peut pas jouer maintenant.`; } else invS = d.r === 'busy' ? 'busy' : 'ok'; if (tab === 'duo' && mode === 'menu') duoScreen(); return; }
+  if (d?.x) { ask = null; return showAsk(); }
+  const f = friends.find(x => x.u === d?.u); if (!f || !/^\d{6}$/.test(d.i)) return; if (d.i === muted) return reply({ r: 'no' });
+  if (inv?.u === f.u) { if (myId > f.u) { openRoom(d.i); duoScreen(); } return; } // both called at once: one of the two rooms is enough
+  if (mode !== 'menu' && !(mode === 'results' && !room) || room?.linked) return reply({ r: 'busy' });
+  const fresh = ask?.i !== d.i; ask = { i: d.i, n: clean(d.n) || f.n, p: f.p, at: performance.now(), reply }; reply({ r: 'ok' }); if (fresh) { snd.applause(.4); buzz(200); showAsk(); }
+}
+function showAsk() { const e = $('#invite'); e.hidden = !ask; e.innerHTML = ask ? `${face(ask.p)}<p><b>${ask.n}</b> vous invite à jouer</p><button class="go" data-go="askyes">Jouer</button><button class="sec" data-go="askno">Plus tard</button>` : ''; }
+setInterval(() => { if (ask && (performance.now() - ask.at > 9000 || mode === 'play' || room?.linked)) { ask = null; showAsk(); } }, 500);
+const DAY = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short' });
+function duelsScreen() {
+  const f = friends[duelsOf]; if (!f) return duoScreen(); const H = loadList('ldf.hist').filter(h => h.u === f.u), k = duoOf(f.u, f.n), run = H.findIndex(h => h.w !== H[0].w), n = H.length ? run < 0 ? H.length : run : 0, best = g => Math.max(0, ...H.map(g)), me = best(h => h.top[0]), him = best(h => h.top[1]);
+  const rec = [['Série en cours', n > 1 ? `${H[0].w ? 'Vous' : f.n}, ${n} victoires` : 'Aucune'], ['Service le plus rapide', me || him ? `${me >= him ? 'Vous' : f.n}, ${Math.max(me, him)} km/h` : '–'], ['Échange le plus long', best(h => h.long) ? `${best(h => h.long)} frappes` : '–'], ['Aces', `${H.reduce((a, h) => a + h.ace[0], 0)} à ${H.reduce((a, h) => a + h.ace[1], 0)}`]];
+  tabbed('duo', `<h2><button class="bk" data-go="nback" aria-label="Retour">${icon('left')}</button>Vos duels</h2><div class="versus">${face(cfg.me)}<b>Vous</b><strong>${k.w} – ${k.l}</strong><b>${f.n}</b>${face(f.p)}</div><div class="recs">${rec.map(([a, b]) => `<div><small>${a}</small><b>${b}</b></div>`).join('')}</div>
+    ${H.length ? `<table class="st hist">${H.slice(0, 50).map(h => `<tr class="${h.w ? 'win' : ''}"><td>${h.w ? 'Victoire' : 'Défaite'}</td><td><b>${h.sc}</b></td><td>${COURTS[h.c]?.short || ''}</td><td>${DAY.format(h.t)}</td></tr>`).join('')}</table>` : '<p class="lead">Vos prochains matchs s’afficheront ici.</p>'}
+    <div class="btns"><button class="go" data-inv="${duelsOf}">${icon('play')}<span>Jouer avec ${f.n}</span></button><button class="sec" data-go="forget">Oublier ${f.n}</button></div>`, '', 'wide'); back = () => { duelsOf = null; duoScreen(); };
+}
 function roomData(d) {
   const l = d.l; if (l) {
-    const f = { v: l.v, n: clean(l.n) || 'Joueur', p: int(l.p, 8), rd: !!l.rd, id: l.id | 0, c: int(l.c, 5), f: int(l.f, 4), s: int(l.s, 3) }, was = JSON.stringify(foe); foe = f;
+    const f = { v: l.v, n: clean(l.n) || 'Joueur', u: /^[a-z0-9]{24}$/.test(l.u) && l.u !== myId ? l.u : '', p: int(l.p, 8), rd: !!l.rd, id: l.id | 0, c: int(l.c, 5), f: int(l.f, 4), s: int(l.s, 3) }, was = JSON.stringify(foe); foe = f; if (f.u) meet(f);
     if (!room.host) { cfg.court = f.c; cfg.fmt = f.f; const g = l.go; if (g && g.id > gameId && nready) startDuel(g.id, int(g.b, 8), int(g.a, 8), g.fs === 1 ? 1 : 0, int(g.c, 5), int(g.f, 4), int(g.s, 3)); }
     else if (f.rd && nready && f.id === gameId && f.v === PROTO) { const g = go = { id: gameId + 1, fs: Math.random() < .5 ? 1 : 0, c: cfg.court, f: cfg.fmt, s: cfg.speed, a: cfg.me, b: f.p }; startDuel(g.id, g.a, g.b, 1 - g.fs, g.c, g.f, g.s); }
     if (Array.isArray(l.em) && l.em[0] > emoGot) { emoGot = l.em[0]; bubble(foeName(), EMO[int(l.em[1], EMO.length)]); }
@@ -257,7 +284,7 @@ function roomData(d) {
 }
 let sentPong = 0;
 function roomSend() {
-  sentT = performance.now(); if (!room?.linked) return; const d = { l: { v: PROTO, n: myName(), p: cfg.me, rd: nready ? 1 : 0, id: gameId, c: cfg.court, f: cfg.fmt, s: cfg.speed, em: emo, go: room.host ? go : null, pi: Math.round(sentT), po: sentPong } };
+  sentT = performance.now(); if (!room?.linked) return; const d = { l: { v: PROTO, u: myId, n: myName(), p: cfg.me, rd: nready ? 1 : 0, id: gameId, c: cfg.court, f: cfg.fmt, s: cfg.speed, em: emo, go: room.host ? go : null, pi: Math.round(sentT), po: sentPong } };
   if (duel) { duel.hold = mode === 'pause' ? 1 : mode === 'replay' ? 2 : 0; d.g = duel.packet(); } room.send(d);
 }
 setInterval(() => { if (room && performance.now() - sentT > (duel ? 60 : 180)) roomSend(); }, 60);
@@ -276,16 +303,21 @@ function duoScreen() {
       ${other ? `<p class="warn">Vous n’avez pas la même version du jeu. Installez tous les deux la dernière version.</p>` : ''}${pickPlayer('me', 'Vous', cfg.me, f ? f.p : -1)}${host ? pickCourt(cfg.court) + seg('fmt', 'Format', ['Tie-break', '4 jeux', '1 set', '2 sets'], cfg.fmt) : `<p class="lead rule">${COURTS[cfg.court].name}, ${['tie-break', 'set en 4 jeux', 'un set', 'deux sets gagnants'][cfg.fmt]}. ${foeName()} choisit le court et le format.</p>`}
       <div class="btns"><button class="go" data-go="nready"${!ok || other ? ' disabled' : ''}>${icon('play')}<span>${nready ? `En attente de ${foeName()}` : 'Je suis prêt'}</span></button><button class="sec" data-go="nleave">Quitter</button></div>`, st);
   }
+  if (duelsOf !== null && !room) return duelsScreen();
+  if (duo === 'host' && inv) return pane(`<h2>Invitation</h2><div class="seats">${seat(cfg.me, myName(), 'Vous', true)}<b>contre</b>${seat(inv.p, inv.n, { ok: 'Invitation reçue', busy: 'Occupé', away: 'Absent' }[invS] || 'On l’appelle…', invS === 'ok')}</div><p class="lead">${invS === 'ok' ? `${inv.n} voit votre invitation.` : invS === 'busy' ? `${inv.n} est en plein match. L’invitation s’affichera à la fin.` : invS === 'away' ? `${inv.n} n’a pas le jeu ouvert. Prévenez votre ami : l’invitation arrivera dès l’ouverture.` : 'Un instant…'}</p>
+      <div class="btns"><button class="go" data-go="nshare"${room?.state === 'open' ? '' : ' disabled'}>${icon('share')}<span>Prévenir par message</span></button><button class="sec" data-go="nleave">Annuler</button></div>`, st);
   if (duo === 'host') return pane(`<h2>Votre partie</h2><p class="lead">Donnez ce code à votre ami. Il le saisit dans « En ligne », puis « Rejoindre ».</p>${digits(room?.state === 'open' ? room.code : '')}<p class="lead wait">${room?.state === 'open' ? 'En attente de votre ami…' : 'Préparation du code…'}</p>
       <div class="btns"><button class="go" data-go="nshare"${room?.state === 'open' ? '' : ' disabled'}>${icon('share')}<span>Envoyer le code</span></button><button class="sec" data-go="nleave">Annuler</button></div>`, st);
   if (duo === 'join' || duo === 'type') { const wait = duo === 'join'; return pane(`<h2>Rejoindre</h2>${digits(typed)}${wait ? `<p class="lead wait">Connexion à la partie…</p>` : `<p class="lead">${duoErr || 'Le code à six chiffres donné par votre ami'}</p>${keypad()}`}<div class="btns"><button class="sec" data-go="nleave">${wait ? 'Annuler' : 'Retour'}</button></div>`, st); }
-  pane(`<h2>En ligne</h2><p class="lead">Jouez contre un ami, où qu’il soit. Chacun sur son téléphone.</p>${duoErr ? `<p class="warn">${duoErr}</p>` : ''}${nameField(myName() === 'Joueur' ? '' : myName())}
-    <div class="two"><button class="go" data-go="nhost">${icon('play')}<span>Créer une partie<small>Vous recevez un code</small></span></button><button class="go alt" data-go="ntype">${icon('duo')}<span>Rejoindre<small>Vous avez un code</small></span></button></div>`, st);
+  pane(`<h2>En ligne</h2>${friends.length ? '' : '<p class="lead">Jouez contre un ami, où qu’il soit. Chacun sur son téléphone.</p>'}${duoErr ? `<p class="warn">${duoErr}</p>` : ''}${nameField(myName() === 'Joueur' ? '' : myName())}
+    ${friends.slice(0, 4).map((f, i) => friendCard(f, i, duoOf(f.u, f.n))).join('')}<div class="two${friends.length ? ' low' : ''}"><button class="go${friends.length ? ' alt' : ''}" data-go="nhost">${icon('play')}<span>Créer une partie<small>Vous recevez un code</small></span></button><button class="go alt" data-go="ntype">${icon('duo')}<span>Rejoindre<small>Vous avez un code</small></span></button></div>`, st);
 }
 const NGO = {
-  duo: () => { if (duel) { duel = null; M = null; mode = 'menu'; } duoScreen(); }, nhost: () => { openRoom(null); duoScreen(); }, ntype: () => { typed = ''; duoErr = ''; duo = 'type'; duoScreen(); }, nleave: () => { leaveRoom(); duoErr = typed = ''; duoScreen(); },
+  duo: () => { duelsOf = null; if (duel) { duel = null; M = null; mode = 'menu'; } duoScreen(); }, nhost: () => { openRoom(null); duoScreen(); }, ntype: () => { typed = ''; duoErr = ''; duo = 'type'; duoScreen(); }, nleave: () => { leaveRoom(); duoErr = typed = ''; duoScreen(); },
   nready: () => { nready = !nready; roomSend(); duoScreen(); }, rematch: () => { nready = !nready; roomSend(); waitLabel(); },
-  nshare: () => { const t = `Rejoins-moi sur Ligne de Fond ! Onglet « En ligne », puis « Rejoindre », code ${room.code}. Le jeu : ${APK}`; nat?.share ? nat.share(t) : navigator.share ? navigator.share({ text: t }).catch(() => {}) : navigator.clipboard?.writeText(t); },
+  nback: () => back?.(), forget: () => { if (!forget) { forget = true; $('[data-go=forget]').textContent = 'Confirmer'; return; } friends.splice(duelsOf, 1); localStorage.setItem('ldf.friends', JSON.stringify(friends)); duelsOf = null; duoScreen(); },
+  askyes: () => { const a = ask; ask = null; showAsk(); if (!a) return; if (duel) duel = null; if (mode === 'results') { M = null; mode = 'menu'; } openRoom(a.i); duoScreen(); }, askno: () => { if (ask) { muted = ask.i; ask.reply({ r: 'no' }); } ask = null; showAsk(); },
+  nshare: () => { const t = inv ? `Je t’attends sur Ligne de Fond ! Ouvre le jeu, tu verras mon invitation (sinon, code ${room.code}).` : `Rejoins-moi sur Ligne de Fond ! Onglet « En ligne », puis « Rejoindre », code ${room.code}. Le jeu : ${APK}`; nat?.share ? nat.share(t) : navigator.share ? navigator.share({ text: t }).catch(() => {}) : navigator.clipboard?.writeText(t); },
 };
 function waitLabel() { const b = $('[data-go=rematch]'); if (b) b.textContent = nready ? `En attente de ${foeName()}…` : foe?.rd ? `${foeName()} veut sa revanche !` : 'Revanche'; }
 function key(k) { if (duo !== 'type') return; duoErr = ''; typed = k === 'x' ? typed.slice(0, -1) : (typed + k).slice(0, 6); snd.ui(false); if (typed.length === 6) openRoom(typed); duoScreen(); }
@@ -308,7 +340,10 @@ function results() {
   const sc = s.history.map(h => s.f.games === 0 ? h.tb.join('-') : h.g.join('-')).join('  '); snd.applause(1);
   const rows = [['Points gagnés', x => x.points], ['Aces', x => x.aces], ['Doubles fautes', x => x.df], ['Premiers services', pct], ['Coups gagnants', x => x.winners], ['Fautes directes', x => x.errors], ['Service le plus rapide', x => Math.round(x.top) + ' km/h']];
   let next = '<button class="go" data-go="again">Revanche</button><button class="sec" data-go="quick">Changer de match</button>', head = w === 0 ? 'Victoire' : 'Défaite';
-  if (duel) { const o = foeName(), D = load('ldf.duo', {}), k = D[o] ||= { w: 0, l: 0 }; w === 0 ? k.w++ : k.l++; localStorage.setItem('ldf.duo', JSON.stringify(D)); head += w === 0 ? ` contre ${o}` : `, ${o} l’emporte`; next = '<button class="go" data-go="rematch">Revanche</button><button class="sec" data-go="duo">Changer de match</button>'; }
+  if (duel) {
+    const o = foeName(), key = foe?.u || o, D = load('ldf.duo', {}), k = D[key] ||= D[o] || { w: 0, l: 0 }; if (key !== o) delete D[o]; w === 0 ? k.w++ : k.l++; localStorage.setItem('ldf.duo', JSON.stringify(D));
+    const H = loadList('ldf.hist'); H.unshift({ t: Date.now(), u: key, w: w === 0 ? 1 : 0, sc, c: COURTS.indexOf(M.o.court), top: [Math.round(a[0].top), Math.round(a[1].top)], ace: [a[0].aces, a[1].aces], long: M.longest }); localStorage.setItem('ldf.hist', JSON.stringify(H.slice(0, 300)));
+    head += w === 0 ? ` contre ${o}` : `, ${o} l’emporte`; next = '<button class="go" data-go="rematch">Revanche</button><button class="sec" data-go="duo">Changer de match</button>'; }
   if (tour) { const t = tour; if (w === 0) { t.r++; if (t.r > 2) { head = 'Vous remportez le tournoi !'; dropTour(); next = ''; } else { advance(t); saveTour(t); next = '<button class="go" data-go="draw">Tour suivant</button>'; } } else { head = 'Éliminé en ' + ROUNDS[t.r].toLowerCase(); dropTour(); next = '<button class="go" data-go="tour">Nouveau tournoi</button>'; } }
   screen(`<div class="full"><h2>${head}</h2><p class="lead">${sc} · échange le plus long : ${M.longest} frappes${duel ? ' · ' + tally() : ''}</p><table class="st"><tr><th>${n(0)}</th><th></th><th>${n(1)}</th></tr>${rows.map(([l, f]) => `<tr><td>${f(a[0])}</td><td style="font-weight:400">${l}</td><td><b>${f(a[1])}</b></td></tr>`).join('')}</table><div class="btns">${next}<button class="sec" data-go="home">Accueil</button>${duel ? emoBar() : ''}</div></div>`, home, 'results');
 }
@@ -333,7 +368,7 @@ const GO = {
 const ACT = { cam: () => { cfg.cam = (cfg.cam + 1) % CAMS.length; save(); say(CAMS[cfg.cam].n, '', 700); }, pause, replay: () => openReplay(false), slow: () => openReplay(true), close: openClose, skip: () => { if (M.phase === 'over') pauseAfter = 0; } };
 document.addEventListener('click', e => {
   snd.unlock(); const b = e.target.closest('button'); if (!b) return; const d = b.dataset; document.querySelectorAll('.nav').forEach(x => x.classList.remove('nav'));
-  if (d.go) { snd.ui(true); GO[d.go](); } else if (d.set) { const [k, v] = d.set.split(':'); set(k, +v); } else if (d.key) key(d.key); else if (d.em) sendEmo(+d.em); else if (d.help) { helpTab = d.help; snd.ui(false); help(); } else if (d.inc) change(d.inc, 1); else if (d.dec) change(d.dec, -1); else if (d.act) ACT[d.act](); else if (d.rp) rpDo(d.rp);
+  if (d.go) { snd.ui(true); GO[d.go](); } else if (d.set) { const [k, v] = d.set.split(':'); set(k, +v); } else if (d.key) key(d.key); else if (d.inv) { snd.ui(true); duelsOf = null; invite(+d.inv); } else if (d.duels) { snd.ui(true); duelsOf = +d.duels; forget = false; duoErr = ''; duoScreen(); } else if (d.em) sendEmo(+d.em); else if (d.help) { helpTab = d.help; snd.ui(false); help(); } else if (d.inc) change(d.inc, 1); else if (d.dec) change(d.dec, -1); else if (d.act) ACT[d.act](); else if (d.rp) rpDo(d.rp);
 });
 addEventListener('pointerdown', e => { snd.unlock(); if (e.pointerType === 'touch') inp.pad = false; }, true);
 
@@ -344,7 +379,7 @@ document.addEventListener('pointerup', e => { if (!sw) return; const { x, y, k }
 
 // Focus for pads and keyboards: the nearest button in the direction pressed
 function nav(k) {
-  const bs = [...document.querySelectorAll('#screen button:not(:disabled)')]; if (!bs.length) return false; const cur = bs.find(b => b.classList.contains('nav'));
+  const bs = [...document.querySelectorAll('#invite button, #screen button:not(:disabled)')]; if (!bs.length) return false; const cur = bs.find(b => b.classList.contains('nav'));
   if (k === 'ok') { if (!cur) return false; cur.click(); return true; }
   let to = cur ? null : $('#screen .go') || bs[0]; if (cur) {
     const a = cur.getBoundingClientRect(), hz = k === 'left' || k === 'right', sg = k === 'right' || k === 'down' ? 1 : -1; let best = 1e9;
@@ -362,7 +397,7 @@ handlers.ui = (k, pad, stick) => {
 };
 handlers.press = t => { if (mode !== 'play') return; if (t === 'smash?') { if (M.p[0].plan?.over) M.press(0, 'flat'); return; } M.press(0, t); };
 handlers.release = p => { if (mode === 'play') M.release(0, p); };
-window.__nativePause = () => { snd.suspend(); if (mode === 'play') pause(); }; window.__nativeResume = () => { snd.resume(); room?.wake(); };
+window.__nativePause = () => { snd.suspend(); if (mode === 'play') pause(); }; window.__nativeResume = () => { snd.resume(); room?.wake(); bell?.wake(); };
 window.__nativeBack = () => { if (mode === 'replay') closeReplay(); else if (mode === 'play') pause(); else back?.(); };
 document.addEventListener('visibilitychange', () => { if (document.hidden) window.__nativePause(); else window.__nativeResume(); });
 document.addEventListener('contextmenu', e => e.preventDefault());
@@ -394,5 +429,5 @@ function tick(dt) {
   }
   cheer *= Math.exp(-dt * .55); venue?.tick(time, mode === 'play' || mode === 'replay' ? cheer : mode === 'results' ? .8 : Math.max(.1, cheer), ballM.position); if (!window.__skipDraw) gl.render(venue.scene, cam);
 }
-bindTouch(document); resize(); setVenue(COURTS[0].id); home(); applyVol(); requestAnimationFrame(frame);
-window.__game = { project: (x, y, z) => { const v = new T.Vector3(x, y, z).project(cam); return [(v.x + 1) / 2 * innerWidth, (1 - v.y) / 2 * innerHeight]; }, duoTest: n => { duo = n.slice(4); duel = null; foe = { v: PROTO, n: 'Maximilienne', p: 4, rd: true, id: 0 }; typed = '482'; duoErr = duo ? '' : ERR.noway; room = duo === 'host' || duo === 'lobby' ? { code: '482913', state: duo === 'host' ? 'open' : 'linked', host: true, linked: duo === 'lobby', close() { }, send() { } } : null; if (cfg.me === 4) cfg.me = 0; duoScreen(); }, results, get net() { return { room, foe, duel, duo, rtt }; }, get tab() { return tab; }, get shown() { return demoS; }, get M() { return M; }, get mode() { return mode; }, get men() { return men; }, cfg, tick, play, setup, view: (p, t, f, k = 0) => { for (let i = 0; i < 60; i++) venue.tick(time, k, ballM.position); if (cam.view?.enabled) cam.clearViewOffset(); cam.position.set(...p); cam.fov = f; cam.near = .05; cam.updateProjectionMatrix(); cam.lookAt(...t); gl.render(venue.scene, cam); }, info: () => gl.info.render, home, openReplay, openClose, side: (k = 1) => { const x = men[0].root.position.x; cam.position.set(x + 1.1 * k, 1.3, 8.2); cam.lookAt(x, .95, 12.4); cam.fov = 44; cam.updateProjectionMatrix(); gl.render(venue.scene, cam); }, info: () => gl.info.render, setCam: k => { cfg.cam = k; camSnap = true; }, PLAYERS };
+bindTouch(document); resize(); setVenue(COURTS[0].id); home(); applyVol(); listen(); requestAnimationFrame(frame);
+window.__game = { project: (x, y, z) => { const v = new T.Vector3(x, y, z).project(cam); return [(v.x + 1) / 2 * innerWidth, (1 - v.y) / 2 * innerHeight]; }, duoTest: n => { friends = ['duo-friends', 'duo-duels', 'duo-invite'].includes(n) ? [{ u: 'x', n: 'Maximilienne', p: 4 }, { u: 'y', n: 'Léo', p: 1 }] : []; duelsOf = n === 'duo-duels' ? 0 : null; inv = null; localStorage.setItem('ldf.duo', '{"x":{"w":12,"l":9}}'); localStorage.setItem('ldf.hist', JSON.stringify(Array.from({ length: 9 }, (_, i) => ({ t: 1.76e12 - i * 9e7, u: 'x', w: i < 3 ? 1 : 0, sc: i % 2 ? '4-2' : '6-4  3-6  7-5', c: i % 5, top: [198, 204], ace: [2, 1], long: 17 })))); duo = { friends: '', duels: '', invite: 'host' }[n.slice(4)] ?? n.slice(4); if (n === 'duo-invite') { inv = friends[0]; invS = 'away'; } duel = null; foe = { v: PROTO, n: 'Maximilienne', p: 4, rd: true, id: 0 }; typed = '482'; duoErr = duo ? '' : ERR.noway; room = duo === 'host' || duo === 'lobby' ? { code: '482913', state: duo === 'host' ? 'open' : 'linked', host: true, linked: duo === 'lobby', close() { }, send() { } } : null; if (cfg.me === 4) cfg.me = 0; duoScreen(); }, results, get net() { return { friends, inv, invS, ask, bell, myId, room, foe, duel, duo, rtt }; }, get tab() { return tab; }, get shown() { return demoS; }, get M() { return M; }, get mode() { return mode; }, get men() { return men; }, cfg, tick, play, setup, view: (p, t, f, k = 0) => { for (let i = 0; i < 60; i++) venue.tick(time, k, ballM.position); if (cam.view?.enabled) cam.clearViewOffset(); cam.position.set(...p); cam.fov = f; cam.near = .05; cam.updateProjectionMatrix(); cam.lookAt(...t); gl.render(venue.scene, cam); }, info: () => gl.info.render, home, openReplay, openClose, side: (k = 1) => { const x = men[0].root.position.x; cam.position.set(x + 1.1 * k, 1.3, 8.2); cam.lookAt(x, .95, 12.4); cam.fov = 44; cam.updateProjectionMatrix(); gl.render(venue.scene, cam); }, info: () => gl.info.render, setCam: k => { cfg.cam = k; camSnap = true; }, PLAYERS };
