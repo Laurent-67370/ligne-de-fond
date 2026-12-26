@@ -2,7 +2,7 @@
 process.env.KEEP = '1'; process.argv[3] = 'none'; const { pg, step, snap, bot } = await import('./shot.mjs'); import assert from 'node:assert';
 const ev = (f, a) => pg.evaluate(f, a), text = s => pg.textContent(s), part = process.argv[4] || 'all', on = p => part === 'all' || part === p;
 if (on('match')) {
-  await ev(() => { Object.assign(__game.cfg, { court: 0, me: 0, op: 7, cam: 0, lvl: 1, fmt: 3 }); __game.play(); });
+  await ev(() => { Object.assign(__game.cfg, { court: 0, me: 0, op: 7, cam: 0, lvl: 1, fmt: 3, autoCC: 0 }); __game.play(); }); // autoCC would open the Close Call before the test clicks it
   assert(await bot(6000, "M.rally >= 4 && M.last === 1 && M.ball.z > 2") >= 0); await snap('rally_tv');
   for (const [i, n] of ['', 'dos', 'ras', 'epaule', 'haute'].entries()) if (i) { await ev(k => __game.setCam(k), i); await bot(3, 'false'); await snap('rally_' + n); }
   await ev(() => __game.setCam(0));

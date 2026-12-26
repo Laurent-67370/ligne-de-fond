@@ -45,5 +45,6 @@ Dans un navigateur : `python3 -m http.server` dans ce dossier, puis `http://loca
 - `node tools/players.mjs <dossier>` : photos de studio des joueurs.
 - `node tools/menus.mjs <dossier>` : vérifie que les menus tiennent sur les écrans de téléphone.
 - `node tools/swing.mjs <dossier> [joueur]` : mesure chaque coup (précision du contact, enchaînement hanches, épaules, raquette, fluidité).
+- `node tools/faces.mjs <dossier>` : planche des expressions du visage.
 - `node tools/gait.mjs <dossier>` : vérifie la démarche (jambes sans à-coups ni croisement, pieds au sol).
 - `vendor/three.module.min.js` : three.js r170 (licence MIT).

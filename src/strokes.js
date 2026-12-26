@@ -4,6 +4,7 @@
 // R hand, D racquet direction, N face normal, L free hand, hip/w pelvis and chest twist (+ = turned right),
 // c crouch, l forward lean, b side lean, h jump, two = both hands on the grip, m weight shift [x, z],
 // fr/fl foot offsets [x, y, z], hr/hl heel raise.
+const mixb = (a, b, k) => a + (b - a) * k;
 const CH = { R: 3, D: 3, N: 3, L: 3, hip: 1, w: 1, c: 1, l: 1, b: 1, h: 1, two: 1, m: 2, fr: 3, fl: 3, hr: 1, hl: 1 };
 export const AT = {}; let n = 0; for (const k in CH) { AT[k] = n; n += CH[k]; } export const SIZE = n;
 const READY = { R: [.14, 1.0, -.40], D: [-.45, .72, -.45], N: [0, 0, -1], L: [-.14, 1.04, -.46], hip: 0, w: 0, c: .13, l: .24, b: 0, h: 0, two: 1, m: [0, 0], fr: [0, 0, 0], fl: [0, 0, 0], hr: 0, hl: 0 };
@@ -27,7 +28,7 @@ const BH = {
   '-.2': { R: [-.42, .98, .04], D: [-.45, .45, .74], N: [-.7, 0, -.6], hip: -.6, w: -1.1, c: .2, l: .14, two: 1, m: [-.07, .06], fr: [-.1, 0, -.2], fl: [-.03, 0, .1] },
   '-.1': { R: [-.42, .82, .04], D: [-.62, -.3, .72], N: [-.7, 0, -.6], hip: -.25, w: -.95, c: .2, l: .16, two: 1, m: [-.04, 0], hl: .1 },
   0: { ball: 1, D: [-.9, -.02, -.25], N: [0, -.06, -1], hip: .05, w: -.3, c: .12, l: .16, two: 1, m: [0, -.08], hl: .5 },
-  .07: { R: [-.2, 1.18, -.6], D: [-.35, .35, -.85], N: [.9, -.2, -.3], w: .1 },
+  .07: { R: [-.17, 1.18, -.53], D: [-.38, .35, -.85], N: [.9, -.2, -.3], w: .1 },
   .16: { R: [.05, 1.38, -.5], D: [.6, .5, -.55], N: [.5, -.3, .7], hip: .35, w: .45, m: [.03, -.12] },
   .3: { R: [.26, 1.46, -.2], D: [.5, 0, .85], N: [-.9, 0, .4], hip: .45, w: .72, c: .08, l: .1, two: 1, fr: [-.02, 0, -.16], fl: [0, 0, -.04], hl: .8 },
   .4: { R: [.25, 1.4, -.25], D: [.5, .1, .75], N: [-.9, 0, .4], w: .62, hl: .3 },
@@ -59,6 +60,15 @@ const K = {
     '-.42': { L: [-.24, 1.22, -.2], two: .3 }, '-.31': { R: [-.24, 1.4, -.06], D: [-.2, .93, .2], N: [-.2, .2, -.9] }, '-.2': { R: [-.3, 1.44, .06], D: [-.25, .82, .45], N: [-.3, .3, -.8], L: [-.42, 1.4, .24], two: 0 }, '-.1': { R: [-.38, 1.3, .02], D: [-.6, .6, .45], N: [-.2, .4, -.8], L: [-.46, 1.24, .28], w: -.95, two: 0 },
     0: { D: [-.9, .22, -.2], N: [0, .28, -1], L: [-.5, 1.04, .34], hip: -.2, w: -.6, c: .16, two: 0 }, .07: { R: [-.06, .98, -.62], D: [-.6, .3, -.72], N: [.3, .6, -.6], L: [-.54, 1.0, .4], w: -.42 },
     .16: { R: [.24, .96, -.62], D: [.1, .42, -.9], N: [.3, .8, 0], hip: -.1, w: -.2 }, .3: { R: [.46, 1.14, -.42], D: [.5, .65, -.5], N: [.3, .6, -.2], L: [-.5, 1.05, .32], hip: 0, w: -.02, c: .12, l: .14, two: 0, hl: .5 }, .4: { R: [.42, 1.12, -.42], D: [.3, .75, -.5], N: [.2, .3, -.6], w: 0, two: .1 } }),
+  // Forehand finishes: around the hip, or over the head
+  fhbas: over(FH, { .16: { R: [-.04, 1.26, -.56], D: [-.88, .15, -.4], N: [-.3, -.3, .8] }, .3: { R: [-.32, 1.14, -.22], D: [-.6, -.35, .7], w: -.95 }, .4: { R: [-.28, 1.14, -.26], D: [-.55, -.2, .6] } }),
+  fhlasso: over(FH, { .07: { R: [.36, 1.36, -.52], D: [.3, .72, -.6], N: [-.8, 0, -.5] }, .16: { R: [.22, 1.72, -.3], D: [-.3, .85, .1], N: [-.8, 0, .3] }, .3: { R: [.02, 1.74, -.06], D: [-.55, .1, .75], N: [.2, 1, 0], w: -.6 }, .4: { R: [-.06, 1.6, -.2], D: [-.6, .15, .5], N: [.2, 1, -.2], w: -.55 } }),
+  // One-handed backhand: side-on, the arm straightens, the free arm stays back
+  bh1: over(BH, {
+    '-.42': { L: [-.3, 1.24, -.16], two: .4 }, '-.31': { R: [-.32, 1.3, -.02], D: [-.2, .93, .25], L: [-.4, 1.4, .16], two: 0 }, '-.2': { R: [-.36, 1.08, .04], D: [-.4, .4, .8], L: [-.44, 1.24, .22], w: -1.2, two: 0 }, '-.1': { R: [-.38, .84, 0], D: [-.6, -.3, .72], L: [-.48, 1.12, .28], w: -1.12, two: 0 },
+    0: { L: [-.54, 1.08, .3], hip: -.2, w: -.66, two: 0 }, .07: { R: [-.12, 1.26, -.62], D: [-.35, .4, -.85], N: [.9, -.1, -.3], L: [-.58, 1.12, .36], w: -.46 },
+    .16: { R: [.22, 1.56, -.5], D: [.35, .85, -.4], N: [.8, -.1, .3], L: [-.6, 1.16, .38], hip: -.05, w: -.2, two: 0 }, .3: { R: [.5, 1.62, -.2], D: [.5, .75, .35], N: [.8, 0, -.4], L: [-.56, 1.14, .34], hip: .05, w: .08, two: 0 }, .4: { R: [.42, 1.42, -.3], D: [.3, .9, .1], N: [.5, 0, -.8], w: .06, two: .1 } }),
+  serve2: over(SERVE, { '-.62': { fr: [.02, 0, .2] }, '-.42': { fr: [-.12, 0, .02] }, '-.13': { fr: [-.12, 0, .02] }, 0: { fr: [-.08, .04, .14] } }),
   // Volleys: short, in front, a step into the ball, hardly any finish.
   fhvol: {
     '-.42': { R: [.28, 1.16, -.34], D: [.1, .95, -.2], w: .25, hip: .15, two: .3 },
@@ -85,23 +95,43 @@ const K = {
 const TR = {};
 for (const s in K) {
   const keys = Object.entries(K[s]).map(([t, k]) => [+t, k]).sort((a, b) => a[0] - b[0]); if (keys[0][0] > -.6) keys.unshift([-.6, READY]); else { const k0 = keys[0][1]; keys[0][1] = { ...READY, ...k0 }; } keys.push([.6, READY]);
-  TR[s] = []; for (const c in CH) for (let i = 0; i < CH[c]; i++) { const t = [], v = []; let ball = -1; for (const [kt, k] of keys) { if (c === 'R' && k.ball) { ball = t.length; t.push(kt); v.push(0); } else if (k[c] !== undefined) { t.push(kt); v.push([].concat(k[c])[i]); } } TR[s].push({ t, v, ball, i }); }
+  TR[s] = []; for (const c in CH) for (let i = 0; i < CH[c]; i++) { const t = [], v = []; let ball = -1; for (const [kt, k] of keys) { if (c === 'R' && k.ball) { ball = t.length; t.push(kt); v.push(0); } else if (k[c] !== undefined) { t.push(kt); v.push([].concat(k[c])[i]); } } TR[s].push({ t, v, ball, i, d: c === 'D' ? t.indexOf(0) : -1 }); }
 }
 // Smooth curve through the keys: never overshoots them, never stops at one it is only passing through.
 const slope = (t, v, i) => {
   if (!i || i === t.length - 1) return 0; const a = t[i] - t[i - 1], b = t[i + 1] - t[i], p = (v[i] - v[i - 1]) / a, q = (v[i + 1] - v[i]) / b; if (p * q <= 0) return 0;
   const m = (p * b + q * a) / (a + b), l = 3 * Math.min(Math.abs(p), Math.abs(q)); return Math.sign(m) * Math.min(Math.abs(m), l);
 };
-export const pick = (kind, type, volley) => kind === 'serve' || kind === 'smash' ? kind : volley ? kind + 'vol' : kind + (type === 'drop' ? 'slice' : type === 'flat' || type === 'slice' || type === 'lob' ? type : '');
+export const pick = (kind, type, volley, g = {}) => kind === 'serve' ? (g.feet ? 'serve2' : 'serve') : kind === 'smash' ? kind : volley ? kind + 'vol' : type === 'drop' || type === 'slice' ? kind + 'slice'
+  : kind === 'bh' && g.bh1 ? 'bh1' : type === 'flat' || type === 'lob' ? kind + type : kind === 'fh' && g.fin ? 'fh' + g.fin : kind;
+const lim = v => v < 0 ? 0 : v > 1 ? 1 : v, bell = (u, a, b, c, d) => { const s = x => x * x * (3 - 2 * x); return s(lim((u - a) / (b - a))) * s(lim((d - u) / (d - c))); };
+/** What the ball imposes on the stroke, 0..1 each: low, high, wide, jammed against the body, late. */
+export const read = b => b && { low: lim((.8 - b[1]) / .45), high: lim((b[1] - 1.2) / .55), wide: lim((Math.abs(b[0]) - .95) / .5), jam: lim((.5 - Math.abs(b[0])) / .35), late: lim((b[2] + .22) / .35) };
+
 /** Pose of stroke `name` at time u. `ball` is the contact point in body space, if known. */
-export function pose(name, u, ball, out) {
-  const T = TR[name], d0 = AT.D, R = [0, 0, 0];
-  if (ball) { const k = K[name][0], l = Math.hypot(...k.D); for (let j = 0; j < 3; j++) R[j] = ball[j] - k.D[j] / l * .485; }
+export function pose(name, u, ball, out, g = {}, pw = .5) {
+  const T = TR[name], R = [0, 0, 0], KD = K[name][0].D, D = [...KD], over = name[0] === 's', sd = over ? 0 : name[0] === 'b' ? -1 : 1, q = over ? null : read(ball);
+  if (q) { // the racquet head drops for a low ball, rises for a high one, and tucks in when the ball is on the body
+    const l = Math.hypot(...D); for (let j = 0; j < 3; j++) D[j] /= l; D[1] += q.high * .45 - q.low * .42; D[2] += q.late * .45; const j = q.jam * .5; D[0] += (sd * .5 - D[0]) * j; D[1] += ((ball[1] > 1.15 ? .8 : -.75) - D[1]) * j;
+  }
+  if (ball) { const l = Math.hypot(...D); for (let j = 0; j < 3; j++) R[j] = ball[j] - D[j] / l * .485; }
   for (let c = 0; c < SIZE; c++) {
-    const { t, v, ball: b, i } = T[c]; if (b >= 0) v[b] = R[i];
+    const { t, v, ball: b, i, d } = T[c]; if (b >= 0) v[b] = R[i]; if (d >= 0) v[d] = D[i];
     if (u <= t[0]) { out[c] = v[0]; continue; } const e = t.length - 1; if (u >= t[e]) { out[c] = v[e]; continue; }
     let k = 0; while (u > t[k + 1]) k++; const h = t[k + 1] - t[k], x = (u - t[k]) / h, x2 = x * x, x3 = x2 * x;
     out[c] = v[k] * (2 * x3 - 3 * x2 + 1) + slope(t, v, k) * h * (x3 - 2 * x2 + x) + v[k + 1] * (3 * x2 - 2 * x3) + slope(t, v, k + 1) * h * (x3 - x2);
+  }
+  // The player's own backswing: ample or compact
+  const back = bell(u, -.6, -.35, -.12, -.01), amp = 1 + ((g.amp || 1) * (.9 + pw * .2) - 1) * back; if (amp !== 1 && !over) { out[AT.R] *= amp; if (out[AT.R + 2] > 0) out[AT.R + 2] *= amp; if (amp < 1) out[AT.R + 1] += (1.05 - out[AT.R + 1]) * (1 - amp); }
+  const turn = .88 + pw * .24; out[AT.w] *= mixb(1, turn, back + bell(u, .02, .15, .35, .55)); out[AT.hip] *= mixb(1, turn, back + bell(u, .02, .15, .35, .55));
+  if (q) {
+    const e = bell(u, -.24, -.03, .05, .4), add = (c, v, i = 0) => { out[AT[c] + i] += v * e; }, side = sd > 0 ? 'fr' : 'fl';
+    add('c', q.low * .24 + q.wide * .1 - q.high * .07); add('l', q.low * .16); add('h', (q.high * .1 + (q.low ? 0 : lim((pw - .6) / .4) * .06)) * (1 - q.wide) * (name.endsWith('vol') ? 0 : 1));
+    add('b', sd * (q.wide * .3 - q.jam * .2)); add('m', sd * (q.wide * .2 - q.jam * .12)); add(side, sd * q.wide * .3); add('w', sd * q.late * .4); add(sd > 0 ? 'hl' : 'hr', q.wide * .7); // a lunge: the outside foot reaches, the other one drags
+    if (sd < 0) { // the hitting shoulder is on the far side: turn and lean further, let go with the other hand
+      add('w', -q.wide * .5 - q.low * .12); add('b', -q.wide * .22 - q.low * .16); add('m', -q.wide * .3 - q.low * .1); add('fl', -q.wide * .22); add('m', -q.low * .1 - q.wide * .06, 1); add('c', q.low * .06); add('h', q.high * .06); out[AT.two] *= 1 - q.wide * e;
+    }
+    out[AT.D + 1] += q.low * bell(u, .03, .1, .2, .4) * .2;
   }
   return out;
 }
