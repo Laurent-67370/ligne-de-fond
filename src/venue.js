@@ -2,6 +2,7 @@
 import * as T from '../vendor/three.module.min.js';
 import { COURT, netHeight } from './physics.js';
 import { COURTS } from './data.js';
+import { furniture, panels, paintName, bigScreens, halos } from './props.js';
 
 let seed = 1; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647), rr = (a, b) => a + rnd() * (b - a);
 const mat = (c, r = .85, o = {}) => new T.MeshStandardMaterial({ color: c, roughness: r, ...o });
@@ -32,6 +33,8 @@ function courtTexture(c, big) {
     rect(-W, s * L - (s > 0 ? .1 : 0), 2 * W, .1); rect(-COURT.W, s * COURT.S - (s > 0 ? w : 0), 2 * COURT.W, w); rect(-w / 2, s * L - (s > 0 ? .3 : 0), w, .3);
   }
   rect(-w / 2, -COURT.S, w, 2 * COURT.S);
+  if (c.decor === 'stadium' || c.decor === 'hall') paintName(x, S, cx, cz, c.short.toUpperCase(), 'rgba(250,250,245,.42)');
+  if (c.decor !== 'park') for (const [x0, z0, x1, z1] of [[0, 0, 1, 0], [cv.width, 0, cv.width - P(1), 0], [0, P(1.6), 0, P(2.8)], [0, cv.height - P(1.6), 0, cv.height - P(2.8)]]) { const k = x0 === x1 ? [x0, z0, x1, z1] : [x0 ? cv.width : 0, 0, x0 ? cv.width - P(1.1) : P(1.1), 0], g = x.createLinearGradient(...k); g.addColorStop(0, 'rgba(0,0,0,.42)'); g.addColorStop(.35, 'rgba(0,0,0,.14)'); g.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = g; x.fillRect(0, 0, cv.width, cv.height); }
   return tex(cv);
 }
 
@@ -107,16 +110,14 @@ function stand(g, dir, dist, len, rows, o = {}) {
   st.receiveShadow = true; g.add(st, sm);
   return seats;
 }
-function boards(g, hx, hz, col, words, glow) {
-  const [cv, x] = canvas(2048, 128); x.fillStyle = col; x.fillRect(0, 0, 2048, 128); x.fillStyle = '#f7f1e3'; x.font = '700 50px sans-serif-condensed, "Arial Narrow", sans-serif'; x.textBaseline = 'middle'; x.textAlign = 'center';
-  words.forEach((w, i) => x.fillText(w, (i + .5) * 2048 / words.length, 66)); const t = tex(cv);
-  const m = mat('#ffffff', .8, { map: t }), m2 = m.clone(), t2 = t.clone(); t2.wrapS = T.RepeatWrapping; t2.repeat.set(hz / hx, 1); m2.map = t2; if (glow) { m.emissive = new T.Color('#ffffff'); m.emissiveMap = t; m.emissiveIntensity = .35; m2.emissive = m.emissive; m2.emissiveMap = t2; m2.emissiveIntensity = .35; }
-  const plain = mat(col);
+function boards(g, hx, hz, list, glow) {
+  const t = tex(panels(2048, 128, list)), m = mat('#ffffff', .6, { map: t }), m2 = m.clone(), t2 = t.clone(); t2.wrapS = T.RepeatWrapping; t2.repeat.set(hz / hx, 1); m2.map = t2; if (glow) { m.emissive = new T.Color('#ffffff'); m.emissiveMap = t; m.emissiveIntensity = .4; m2.emissive = m.emissive; m2.emissiveMap = t2; m2.emissiveIntensity = .4; }
+  const cap = mat(shade(list[0][1], .55), .5);
   for (const s of [-1, 1]) {
     const a = new T.Mesh(new T.PlaneGeometry(hx * 2, 1.05), m); a.position.set(0, .525, s * hz); a.rotation.y = s > 0 ? Math.PI : 0; g.add(a);
     const b = new T.Mesh(new T.PlaneGeometry(hz * 2, 1.05), m2); b.position.set(s * hx, .525, 0); b.rotation.y = s > 0 ? -Math.PI / 2 : Math.PI / 2; g.add(b);
+    box(g, hx * 2 + .3, .07, .16, 0, 1.08, s * (hz + .06), cap, false); box(g, .16, .07, hz * 2 + .3, s * (hx + .06), 1.08, 0, cap, false);
   }
-  plain.dispose();
 }
 // Foliage: a canvas of leaves with real transparency. Clear pixels keep a leaf colour so that no dark rim shows.
 let leafT = null;
@@ -166,11 +167,6 @@ function flats(g, w, h, d, x, z, tone) {
   const o = new T.Mesh(geo, [side, side, roof, roof, side, side]); o.position.set(x, h / 2, z); o.rotation.y = Math.atan2(-x, -z); g.add(o);
 }
 const box = (g, w, h, d, x, y, z, m, sh = true) => { const o = new T.Mesh(new T.BoxGeometry(w, h, d), m); o.position.set(x, y, z); o.castShadow = sh; o.receiveShadow = true; g.add(o); return o; };
-function furniture(g) {
-  const w = mat('#f0ede4', .6), gr = mat('#1f4a3c', .6), s = 7.2;
-  for (const [x, z] of [[-.3, -.35], [.3, -.35], [-.3, .35], [.3, .35]]) box(g, .05, 1.9, .05, s + x, .95, z, w); box(g, .75, .06, .8, s, 1.9, 0, w); box(g, .1, .7, .7, s + .34, 2.25, 0, gr);
-  for (const z of [-3.4, 3.4]) { box(g, .55, .08, 1.9, s + .2, .45, z, w); box(g, .06, .5, 1.9, s + .45, .75, z, w); box(g, .4, .3, .7, s + .2, .15, z, mat('#c4482f')); }
-}
 function sky(scene, top, mid, low, sunDir, mode) {
   const m = new T.ShaderMaterial({ side: T.BackSide, depthWrite: false, fog: false, uniforms: { a: { value: new T.Color(top) }, b: { value: new T.Color(mid) }, c: { value: new T.Color(low) }, s: { value: sunDir } },
     vertexShader: 'varying vec3 d;void main(){d=normalize(position);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
@@ -213,23 +209,27 @@ export function buildVenue(renderer, id, q, moment = 0) {
   const cm = mat('#ffffff', c.surf === 'hard' ? .62 : c.surf === 'indoor' ? .8 : .95, { map: courtTexture(c, big), bumpMap: bump, bumpScale: c.surf === 'clay' ? 1.2 : .6 });
   const ground = new T.Mesh(new T.PlaneGeometry(GW, GL), cm); ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; g.add(ground);
   const around = new T.Mesh(new T.CircleGeometry(170, 40), mat({ garden: '#55803f', park: '#6b8a4c', club: '#6f7f49' }[c.decor] || shade(c.out, .75), 1, ['garden', 'park', 'club'].includes(c.decor) ? { map: grassTexture() } : {})); if (around.material.map) around.material.color.multiplyScalar(1.45); around.rotation.x = -Math.PI / 2; around.position.y = -.03; around.receiveShadow = true; g.add(around);
-  net(g); furniture(g);
+  net(g); furniture(g, c, !night && c.decor !== 'hall' && c.decor !== 'park'); let score = null;
   const f = big ? 1 : .55, ring = (n, r0, r1, h0, h1) => Array.from({ length: n }, (_, i) => { const a = i / n * 6.283 + rr(-.1, .1), r = rr(r0, r1); return [Math.cos(a) * r, Math.sin(a) * r * 1.15, rr(h0, h1)]; });
   let seats = [];
   if (c.decor === 'stadium') {
-    boards(g, 9.9, 18.4, '#101c33', ['LIGNE DE FOND', 'ARÈNE DE MINUIT', 'LIGNE DE FOND', 'ARÈNE DE MINUIT'], night); const o = { col: '#3a4454', seat: '#1c4f86', fill: .93 * f, gap: 8, flare: .9 };
+    const nv = '#0f1c38', bl = '#1d4fa3', wh = '#f4f2ea'; boards(g, 9.9, 18.4, [['orvane', nv, wh], ['ldf', bl, wh], ['filao', nv, '#7fd0f0'], ['ARÈNE DE MINUIT', bl, wh], ['solvenne', nv, '#f0c24a']], night); const o = { col: '#3a4454', seat: '#1c4f86', fill: .93 * f, gap: 8, flare: .9 };
     for (const d of ['x+', 'x-']) seats.push(...stand(g, d, 11, 36, 19, o)); for (const d of ['z+', 'z-']) seats.push(...stand(g, d, 19.5, 20, 19, { ...o, flare: 1.7 }));
+    { const rb = tex(panels(2048, 64, [['ldf', nv, '#dcea4a'], ['alizea', nv, wh], ['orvane', nv, wh], ['ARÈNE DE MINUIT', nv, '#dcea4a'], ['solvenne', nv, wh], ['filao', nv, wh]])), rm = new T.MeshBasicMaterial({ map: rb, color: night ? '#ffffff' : '#c9ccd2' }); // the band of light between the two tiers
+      for (const e of [-1, 1]) { const d = 11 + 8 * .85 + 1.6 - .45, d2 = 19.5 + 8 * .85 + 1.6 - .45, a = new T.Mesh(new T.PlaneGeometry(43, .85), rm), b = new T.Mesh(new T.PlaneGeometry(33, .85), rm); a.position.set(e * d, 5.55, 0); a.rotation.y = -e * Math.PI / 2; b.position.set(0, 5.55, e * d2); b.rotation.y = e > 0 ? Math.PI : 0; g.add(a, b); } }
+    score = bigScreens(g, [[0, 12.7, -30, 0, 11], [0, 12.7, 30, Math.PI, 11]], c.name);
+    halos(g, [-1, 1].flatMap(e => Array.from({ length: 11 }, (_, i) => [e * 20.9, 16.2, (i - 5) * 5.6])), 5.5, night ? .5 : .12);
     const lm = new T.MeshBasicMaterial({ color: night ? new T.Color(3, 3, 3.2) : new T.Color('#b9c0c6') }), roof = mat('#1b2331', .6, { side: T.DoubleSide });
     for (const s of [-1, 1]) { const r1 = box(g, 12, .4, 76, s * 27, 17.5, 0, roof, false); r1.rotation.z = s * .12; const r2 = box(g, 46, .4, 12, 0, 17.5, s * 36, roof, false); r2.rotation.x = -s * .12;
       for (let i = -5; i <= 5; i++) { box(g, .5, .5, 2.6, s * 21, 16.4, i * 5.6, lm, false); if (Math.abs(i) < 4) box(g, 2.6, .5, .5, i * 5.4, 16.4, s * 30, lm, false); } }
   } else if (c.decor === 'club') {
-    boards(g, 9.6, 18.2, '#1f4a3c', ['CLUB DES TILLEULS', 'LIGNE DE FOND', 'CLUB DES TILLEULS']); const o = { col: '#c9b79a', seat: '#1f4a3c', fill: .8 * f };
+    { const a = '#1f4a3c', b = '#f1e6d0'; boards(g, 9.6, 18.2, [['CLUB DES TILLEULS', a, b], ['orvane', a, '#e9c877'], ['ldf', b, a], ['filao', a, b], ['alizea', a, b]]); } const o = { col: '#c9b79a', seat: '#1f4a3c', fill: .8 * f };
     seats.push(...stand(g, 'x+', 11, 26, 6, o), ...stand(g, 'x-', 11, 26, 6, o), ...stand(g, 'z-', 19.4, 16, 5, o), ...stand(g, 'z+', 19.4, 16, 5, o));
     const wall = mat('#ead9bd'), roof = mat('#9c4a30'), win = mat('#33424a', .2); box(g, 26, 5.5, 8, 0, 2.75, -36, wall); const r = new T.Mesh(new T.CylinderGeometry(.01, 6.2, 4, 4, 1), roof); r.rotation.y = Math.PI / 4; r.scale.set(3.1, 1, 1.1); r.position.set(0, 7.5, -36); r.castShadow = true; g.add(r);
     for (let i = -5; i <= 5; i++) { box(g, 1.2, 1.8, .1, i * 2.2, 3.6, -31.95, win, false); }
     trees(g, ring(big ? 46 : 24, 27, 52, 8, 14), '#5f7d35');
   } else if (c.decor === 'garden') {
-    boards(g, 9.6, 18.2, '#17402a', ['LE PRÉ BLANC', 'LIGNE DE FOND']);
+    { const a = '#17402a', b = '#d9dccb'; boards(g, 9.6, 18.2, [['LE PRÉ BLANC', a, b], ['orvane', a, b], ['ldf', a, b], ['solvenne', a, b]]); }
     for (const s of [-1, 1]) { hedge(g, 1.2, 2.4, 44, s * 18.5, 1.2, 0, '#6f9a58'); hedge(g, 38, 2.4, 1.2, 0, 1.2, s * 26, '#6f9a58'); }
     const o = { col: '#e4e2d6', seat: '#17402a', fill: .85 * f }; seats.push(...stand(g, 'x+', 10.8, 28, 7, o), ...stand(g, 'x-', 10.8, 28, 7, o), ...stand(g, 'z-', 19.4, 18, 6, o), ...stand(g, 'z+', 19.4, 18, 6, o));
     trees(g, ring(big ? 44 : 22, 34, 60, 9, 15), '#467a37'); trees(g, ring(big ? 18 : 10, 30, 44, 12, 18), '#3c6634', 'poplar');
@@ -243,16 +243,17 @@ export function buildVenue(renderer, id, q, moment = 0) {
     const bm = ['#d8c3a5', '#c98f72', '#aab4bd']; for (let i = 0; i < 16; i++) { const a = i / 16 * 6.28, h = rr(9, 20); flats(g, rr(11, 19), h, 9, Math.cos(a) * 85, Math.sin(a) * 85, bm[i % 3]); }
   } else {
     const wall = mat('#2a3340', .9), wood = mat('#b98d5a', .7), panel = mat('#365a68', .9); scene.remove(dome); scene.background = new T.Color('#1a212c');
-    boards(g, 9.7, 18.2, '#e0582c', ['LA HALLE', 'LIGNE DE FOND', 'LA HALLE']); const o = { col: '#4a525e', seat: '#d9dde0', fill: .8 * f }; seats.push(...stand(g, 'x+', 11, 32, 8, o), ...stand(g, 'x-', 11, 32, 8, o), ...stand(g, 'z-', 19.4, 18, 4, o));
+    { const a = '#d9502a', b = '#1b2530', w = '#f8f3e8'; boards(g, 9.7, 18.2, [['LA HALLE', a, w], ['solvenne', b, w], ['ldf', a, w], ['orvane', b, '#f0c24a'], ['alizea', b, w]]); } score = bigScreens(g, [[0, 8.6, -26.3, 0, 9], [0, 8.6, 26.3, Math.PI, 9]], c.name); const o = { col: '#4a525e', seat: '#d9dde0', fill: .8 * f }; seats.push(...stand(g, 'x+', 11, 32, 8, o), ...stand(g, 'x-', 11, 32, 8, o), ...stand(g, 'z-', 19.4, 18, 4, o));
     for (const s of [-1, 1]) { box(g, .5, 13, 60, s * 20.5, 6.5, 0, wall, false); box(g, 42, 13, .5, 0, 6.5, s * 27, wall, false); for (let i = -3; i <= 3; i++) { box(g, .1, 4, 5.4, s * 20.2, 8.6, i * 7.4, panel, false); box(g, 4.6, 4, .1, i * 5.6, 8, s * 26.7, panel, false); } }
     const lm = new T.MeshBasicMaterial({ color: new T.Color(2.4, 2.4, 2.3) }); box(g, 42, .3, 60, 0, 14.6, 0, mat('#39424f', .9), false);
     for (let i = -4; i <= 4; i++) { const a = new T.Mesh(new T.TorusGeometry(24, .35, 6, 24, 1.86), wood); a.rotation.z = Math.PI / 2 - .93; a.position.set(0, -10.2, i * 6.4); g.add(a); for (const s of [-1, 0, 1]) box(g, 4.2, .12, .5, s * 8.5, 12.4, i * 6.4 + 3.2, lm, false); }
   }
+  if (night && c.decor !== 'stadium' && c.decor !== 'hall') halos(g, [-1, 1].flatMap(a => [-1, 0, 1].map(b => [a * (c.decor === 'park' ? 16.5 : 18), 12, b * 13])), 7);
   if (night && c.decor !== 'stadium' && c.decor !== 'hall') masts(g, c.decor === 'park' ? 16.5 : 18, 13);
   const people = seats.length; seats.push([7.32, 1.5, 0, -1, 0, { who: 6, col: '#22314d' }]); // the umpire, on the high chair
   crowd(g, seats, c.decor === 'hall' ? '#c9ccd0' : L.people);
   if (L.fog) scene.fog = new T.Fog(...L.fog); else if (c.decor !== 'stadium' && c.decor !== 'hall') scene.fog = new T.Fog('#121b30', 40, 150);
-  return { scene, court: c, sun, light: c.decor === 'hall' ? '#c9ccd0' : L.people, glow: L.glow, indoor: c.decor === 'hall', people,
+  return { scene, court: c, sun, light: c.decor === 'hall' ? '#c9ccd0' : L.people, glow: L.glow, score, indoor: c.decor === 'hall', people,
     tick(t, cheer, ball) { if (ball) CH.ball.value.lerp(ball, .16); CH.time.value = t; CH.cheer.value += (cheer - CH.cheer.value) * .06; },
-    dispose() { scene.traverse(o => { o.geometry?.dispose(); if (o.dispose && o.isInstancedMesh) o.dispose(); for (const m of [].concat(o.material || [])) { if (m.map !== leafT) m.map?.dispose(); m.bumpMap?.dispose(); m.dispose(); } }); scene.environment?.dispose(); sun.shadow.map?.dispose(); } };
+    dispose() { scene.traverse(o => { o.geometry?.dispose(); if (o.dispose && o.isInstancedMesh) o.dispose(); for (const m of [].concat(o.material || [])) { if (m.map !== leafT) m.map?.dispose(); m.bumpMap?.dispose(); m.emissiveMap?.dispose(); m.dispose(); } }); scene.environment?.dispose(); sun.shadow.map?.dispose(); } };
 }
