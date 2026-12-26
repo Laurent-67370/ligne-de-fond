@@ -7,3 +7,4 @@ android/local.properties
 .idea/
 .DS_Store
 tools/bodies/.crowd/
+__pycache__/
