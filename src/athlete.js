@@ -106,7 +106,7 @@ export class Athlete {
     const st = new T.Mesh(new T.CircleGeometry(.127, 24), new T.MeshBasicMaterial({ map: new T.CanvasTexture(cv), transparent: true, side: T.DoubleSide, opacity: .7, depthWrite: false }));
     st.scale.set(.98, 1.27, 1); st.position.y = .485; r.add(st);
     // Smoothed state
-    this.s = { R: V(...READY.R), D: V(...READY.D), L: V(...READY.L), w: 0, c: .13, l: .2, h: 0, hip: 0, run: 0, two: 1, look: V(0, 1, -10) };
+    this.s = { R: V(...READY.R), D: V(...READY.D), L: V(...READY.L), w: 0, c: .13, l: .2, h: 0, hip: 0, run: 0, two: 1, look: V(0, 1, -10), vx: 0, vz: 0, ph: 0, cyc: 0 };
     this.a = V(); this.b = V(); this.m4 = new T.Matrix4(); this.q = new T.Quaternion();
     const hs = f ? .955 : 1.02; g.scale.setScalar(hs); this.hs = hs;
   }
@@ -144,24 +144,31 @@ export class Athlete {
     S.w += (t.w - S.w) * kf; S.c += (t.c - S.c) * ks; S.l += (t.l - S.l) * ks; S.h += ((t.h || 0) - S.h) * kf; S.two += ((t.two || 0) - S.two) * ks;
     g.position.set(p.x, 0, p.z); g.rotation.y = side > 0 ? 0 : Math.PI;
     // Local velocity, gait
-    const vx = p.vx * side, vz = p.vz * side, v = Math.hypot(vx, vz), run = clamp(v / 4.5, 0, 1); S.run += (run - S.run) * ks;
+    // Smoothed, so a change of direction passes through a standstill instead of flipping the feet.
+    const kv = snap ? 1 : 1 - Math.exp(-dt * 16); S.vx += (p.vx * side - S.vx) * kv; S.vz += (p.vz * side - S.vz) * kv;
+    const vx = S.vx, vz = S.vz, v = Math.hypot(vx, vz), run = clamp(v / 4.5, 0, 1); S.run += (run - S.run) * ks;
     const dirx = v > .1 ? vx / v : 0, dirz = v > .1 ? vz / v : -1;
-    const wantHip = v > 1.2 ? clamp(Math.atan2(dirx, -dirz), -1.35, 1.35) * clamp((v - 1) / 2.5, 0, 1) * (dirz > .5 ? .25 : 1) : S.w * .4; // turn the hips to run
+    // Slow: side-steps facing the net. Fast: the hips turn and the legs run.
+    const turn = ease(clamp((v - 1.9) / 1.3, 0, 1)), wantHip = mix(S.w * .4, clamp(Math.atan2(dirx, -dirz), -1.4, 1.4) * (dirz > .8 ? .25 : 1), turn);
     let dh = wantHip - S.hip; S.hip += dh * ks;
-    const cyc = p.ph * (2 * Math.PI) / mix(1.15, 2.3, S.run), hop = (p.split > 0 && p.split < .3 && v < 2 && !p.s) ? Math.sin(p.split / .3 * Math.PI) * .07 : 0;
+    const lat = Math.abs(dirx * Math.cos(S.hip) + dirz * Math.sin(S.hip)); // 1 = pure side-step, 0 = straight run
+    // The stride phase is accumulated: its rate may change, its value never jumps.
+    const stride = mix(clamp(.62 + v * .38, .7, 2.35), clamp(.45 + v * .22, .5, 1.05), lat), ds = p.ph - S.ph; S.ph = p.ph;
+    if (Math.abs(ds) < .6) S.cyc += clamp(ds / this.hs / stride, -3.1 * dt, 3.1 * dt) * 2 * Math.PI;
+    const cyc = S.cyc, hop = (p.split > 0 && p.split < .3 && v < 2 && !p.s) ? Math.sin(p.split / .3 * Math.PI) * .07 : 0;
     const breath = Math.sin(performance.now() / 420 + side) * .006;
-    const crouch = Math.max(S.c - S.h * .6, -.02) + S.run * .03, P = V(0, .93 - crouch + S.h + hop + Math.abs(Math.sin(cyc)) * .045 * S.run + breath, 0);
+    const crouch = Math.max(S.c - S.h * .6, -.02) + S.run * .03, P = V(0, .93 - crouch + S.h + hop + Math.abs(Math.sin(cyc)) * .045 * S.run * (1 - lat * .6) + breath, 0);
     const swingW = Math.sin(cyc) * .16 * S.run, tw = S.w * .75 + swingW * .6 + (p.prep < .2 && !p.s ? S.hip * .55 : S.hip * .1);
     const lean = S.l + S.run * .1, spine = V(Math.sin(S.hip * .6) * S.run * .12 + dirx * S.run * .1, 1, -lean * .75 + dirz * S.run * .06).normalize();
     const C = P.clone().addScaledVector(spine, .47);
     const rt = (a, o = V()) => o.set(Math.cos(a), 0, Math.sin(a)); // the body's right once twisted by a
     const hr = rt(S.hip), sr = rt(tw);
     // Legs
-    const stance = .19 + S.c * .75 + (1 - S.run) * .03;
+    const stance = .19 + S.c * .75 + (1 - S.run) * .03, amp = clamp(v / .7, 0, 1), st = stride / 4 * amp, base = mix(mix(stance, .085, S.run), Math.max(stance, stride / 4 + .07), lat * amp);
     for (let i = 0; i < 2; i++) {
-      const s = i ? -1 : 1, ph = cyc + (i ? Math.PI : 0), st = mix(.0, .5, S.run) * (v > .15 ? 1 : 0) + (v > .15 ? .1 : 0);
-      const lift = Math.max(0, Math.sin(ph)) * (.05 + .22 * S.run) * (v > .15 ? 1 : 0), along = -Math.cos(ph) * st;
-      const F = V(hr.x * s * stance * (1 - S.run * .55) + dirx * along, .0 + lift + (S.h > .02 ? S.h * .8 : 0) + hop, hr.z * s * stance * (1 - S.run * .55) + dirz * along + (i ? -.06 : .06) * (1 - S.run) * (1 + Math.abs(S.w) * 2.2));
+      const s = i ? -1 : 1, ph = cyc + (i ? Math.PI : 0), u = ((ph / Math.PI) % 2 + 2) % 2; // 0..1 the foot swings, 1..2 it is planted
+      const lift = u < 1 ? Math.sin(u * Math.PI) * mix(.05 + .2 * S.run, .06, lat) * amp : 0, along = u < 1 ? -Math.cos(u * Math.PI) * st : st * (3 - 2 * u);
+      const F = V(hr.x * s * base + dirx * along, .0 + lift + (S.h > .02 ? S.h * .8 : 0) + hop, hr.z * s * base + dirz * along + (i ? -.06 : .06) * (1 - S.run) * (1 + Math.abs(S.w) * 2.2));
       if (S.w > .4 && v < 1) F.z += i ? -.12 : .1; if (S.w < -.4 && v < 1) F.z += i ? .1 : -.14;
       const H = P.clone().addScaledVector(hr, s * .095 * this.k); H.y -= .02;
       const A = V(F.x, F.y + .085, F.z), pole = V(Math.sin(S.hip) * 1 + s * .18, 0, -Math.cos(S.hip));

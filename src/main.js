@@ -268,4 +268,4 @@ function tick(dt) {
   cheer *= Math.exp(-dt * .55); venue?.tick(time, mode === 'play' || mode === 'replay' ? cheer : mode === 'results' ? .8 : .1); if (!window.__skipDraw) gl.render(venue.scene, cam);
 }
 bindTouch(document); resize(); setVenue(COURTS[0].id); home(); applyVol(); requestAnimationFrame(frame);
-window.__game = { get M() { return M; }, get mode() { return mode; }, cfg, tick, play, setup, home, openReplay, openClose, side: (k = 1) => { cam.position.set(2.6 * k, 1.5, 8.8); cam.lookAt(0, 1.15, 11.8); cam.fov = 44; cam.updateProjectionMatrix(); gl.render(venue.scene, cam); }, info: () => gl.info.render, setCam: k => { cfg.cam = k; camSnap = true; }, PLAYERS };
+window.__game = { get M() { return M; }, get mode() { return mode; }, get men() { return men; }, cfg, tick, play, setup, home, openReplay, openClose, side: (k = 1) => { const x = men[0].root.position.x; cam.position.set(x + 1.1 * k, 1.3, 8.2); cam.lookAt(x, .95, 12.4); cam.fov = 44; cam.updateProjectionMatrix(); gl.render(venue.scene, cam); }, info: () => gl.info.render, setCam: k => { cfg.cam = k; camSnap = true; }, PLAYERS };

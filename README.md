@@ -41,4 +41,5 @@ Dans un navigateur : `python3 -m http.server` dans ce dossier, puis `http://loca
 - `src/physics.js`, `rules.js`, `match.js` : le jeu sans affichage ; `athlete.js`, `venue.js`, `main.js` : l'image et l'interface.
 - `node tools/sim.mjs [ia|courts|humain]` : vérifie la physique et le score, puis simule des matchs pour l'équilibrage.
 - `node tools/e2e.mjs <dossier> none [match|menus]` : joue dans Chromium et enregistre des captures.
+- `node tools/gait.mjs <dossier>` : vérifie la démarche (jambes sans à-coups ni croisement, pieds au sol).
 - `vendor/three.module.min.js` : three.js r170 (licence MIT).
