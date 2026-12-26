@@ -3,11 +3,13 @@
 import * as T from '../vendor/three.module.min.js';
 import { makeBody, frame, B } from './body.js';
 import { pose, pick, AT, SIZE, REST } from './strokes.js';
+import { CURVES, stride as strideAt } from './gait.js';
 
 const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z);
 const UP = V(0, 1, 0), clamp = (v, a, b) => v < a ? a : v > b ? b : v, mix = (a, b, k) => a + (b - a) * k;
 const ease = k => k * k * (3 - 2 * k);
 
+const C = Object.fromEntries(CURVES.map((k, i) => [k, i])); // where each measured curve stands
 export class Athlete {
   constructor(d) {
     this.d = d; const g = this.root = new T.Group(), r_ = this.rig = makeBody(d, g); this.tail = r_.tail; this.foot = [{ position: V() }, { position: V() }]; this.mats = [];
@@ -27,6 +29,7 @@ export class Athlete {
     this.g = d.g || {}; this.time = d.id.length * 7; this.tired = 0; this.bp = 0; this.sway = 0; this.grin = 0;
     this.v = Float32Array.from(REST); this.to = new Float32Array(SIZE); this.off = new Float32Array(SIZE); this.act = ''; this.u0 = 0; this.step = [V(), V()];
     this.s = { R: V(), D: V(), L: V(), N: V(), hip: 0, run: 0, look: V(0, 1, -10), vx: 0, vz: 0, ph: 0, cyc: 0 };
+    this.lock = [0, 1].map(() => ({ on: false, go: false, x: 0, z: 0, wx: 0, wz: 0, h: 0 })); this.gw = [1, 0, 0, 0]; this.st = new Float32Array(CURVES.length); Object.assign(this.s, { ax: 0, az: 0, lvx: 0, lvz: 0 });
     this.a = V(); this.b = V(); this.m4 = new T.Matrix4(); this.q = new T.Quaternion();
     const hs = r_.hs; g.scale.setScalar(hs); this.hs = hs;
   }
@@ -67,45 +70,53 @@ export class Athlete {
     let dh = wantHip - S.hip; S.hip += dh * ks;
     const still = 1 - turn, hip = S.hip + S.hw * mix(.45, 1, still); // the stroke turns the pelvis on top of the run
     const lat = Math.abs(dirx * Math.cos(S.hip) + dirz * Math.sin(S.hip)); // 1 = pure side-step, 0 = straight run
+    // Which measured gait is it (gait.js): a run, a side-step to either side, a backpedal? Directions as seen from the hips.
+    const sr = dirx * Math.cos(S.hip) + dirz * Math.sin(S.hip), sf = dirx * Math.sin(S.hip) - dirz * Math.cos(S.hip), gw = this.gw, want = [Math.max(sf, 0) ** 2, Math.max(sr, 0) ** 2, Math.max(-sr, 0) ** 2, Math.max(-sf, 0) ** 2]; if (v > .3 || snap) for (let i = 0; i < 4; i++) gw[i] += (want[i] - gw[i]) * ks;
     // The stride phase is accumulated: its rate may change, its value never jumps.
-    const stride = mix(clamp(.62 + v * .38, .7, 2.35), clamp(.45 + v * .22, .5, 1.05), lat), ds = p.ph - S.ph; S.ph = p.ph;
+    const stride = (gw[0] * clamp(.6 + v * .47, .7, 2.6) + (gw[1] + gw[2]) * clamp(.4 + v * .28, .5, 1.05) + gw[3] * clamp(.5 + v * .5, .6, 1.7)) / Math.max(gw[0] + gw[1] + gw[2] + gw[3], .2), ds = p.ph - S.ph; S.ph = p.ph;
     if (Math.abs(ds) < .6) S.cyc += clamp(ds / this.hs / stride, -3.1 * dt, 3.1 * dt) * 2 * Math.PI;
-    const cyc = S.cyc, hop = (p.split > 0 && p.split < .3 && v < 2 && !p.s) ? Math.sin(p.split / .3 * Math.PI) * .07 : 0;
+    const cyc = S.cyc, leg = r.th + r.shn, amp = clamp(v / .7, 0, 1), big = amp * mix(1, clamp(v / 3.3, .3, 1.15), gw[0]), W_ = strideAt(cyc / (2 * Math.PI), gw, this.st), calm = p.s ? .35 : 1 - p.prep * .5, hop = (p.split > 0 && p.split < .3 && v < 2 && !p.s) ? Math.sin(p.split / .3 * Math.PI) * .07 : 0;
     // Life: breathing that quickens with the effort, weight moving from foot to foot while waiting
     this.time += dt < .2 ? dt : 0; this.tired += ((p.s ? 1 : run * .9) - this.tired) * (1 - Math.exp(-dt * (p.s || run > this.tired ? .5 : .09)));
     this.bp += dt * (1.5 + this.tired * 3.6); const breath = Math.sin(this.bp), deep = .5 + this.tired * 1.1;
     const idle = v < .5 && p.prep < .1 && !p.s && p.toss === -2 && !p.mood ? 1 : 0; this.sway += (idle * (this.g.sway || 1) - this.sway) * ks; const wt = Math.sin(this.time * (2.1 + (this.g.sway || 1) * .9)), sway = this.sway;
-    const crouch = Math.max(S.c - S.h * .6, -.02) + S.run * .03, P = V(S.mx * still + wt * .022 * sway, r.hipY - .03 - crouch + S.h + hop + Math.abs(Math.sin(cyc)) * .045 * S.run * (1 - lat * .6) + breath * .003 + Math.abs(wt) * .012 * sway, S.mz * mix(.4, 1, still));
-    const swingW = Math.sin(cyc) * .16 * S.run, tw = S.w + swingW * .6 + (p.prep < .2 && !p.s ? S.hip * .55 : S.hip * .1);
-    const lean = S.l + S.run * .1 - breath * deep * .012, spine = V(S.b + Math.sin(S.hip * .6) * S.run * .12 + dirx * S.run * .1, 1, -lean * .75 + dirz * S.run * .06).normalize();
+    // Leaning into a start and against a stop
+    if (!snap) { const ka = 1 - Math.exp(-dt * 9); S.ax += (clamp((vx - S.lvx) / dt, -11, 11) - S.ax) * ka; S.az += (clamp((vz - S.lvz) / dt, -11, 11) - S.az) * ka; } S.lvx = vx; S.lvz = vz;
+    const crouch = Math.max(S.c - S.h * .6, -.02) + S.run * .03, P = V(S.mx * still + wt * .022 * sway + S.ax * .006, r.hipY - .03 - crouch + S.h + hop + W_[C.h] * leg * big * .85 + breath * .003 + Math.abs(wt) * .012 * sway, S.mz * mix(.4, 1, still) + S.az * .006);
+    const tw = S.w + W_[C.sho] * big * calm * .8 + (p.prep < .2 && !p.s ? S.hip * .55 : S.hip * .1);
+    const lean = S.l + S.run * .1 - breath * deep * .012, spine = V(S.b + Math.sin(S.hip * .6) * S.run * .12 + dirx * S.run * .07 + S.ax * .017, 1, -lean * .75 + dirz * S.run * .04 + S.az * .015).normalize();
     const rt = (a, o = V()) => o.set(Math.cos(a), 0, Math.sin(a)); // the body's right once twisted by a
-    const hr = rt(S.hip), hj = rt(hip);
+    const hr = rt(S.hip), hj = rt(hip + W_[C.yaw] * big * calm), roll = W_[C.roll] * big * .8;
     // Legs
-    const stance = .19 + S.c * .75 + (1 - S.run) * .03, amp = clamp(v / .7, 0, 1), st = stride / 4 * amp, base = mix(mix(stance, .085, S.run), Math.max(stance, stride / 4 + .07), lat * amp);
+    const stance = .19 + S.c * .75 + (1 - S.run) * .03, base0 = mix(mix(stance, .085, S.run), Math.max(stance, stride * .27 + .06), lat * amp), near = 2 * base0 + (W_[C.zR] - W_[C.zL]) * stride * amp * sr;
+    const base = base0 + Math.max(0, .21 - near) / 2 * clamp((3 - v) / .6, 0, 1); // side-stepping feet never cross
     for (let i = 0; i < 2; i++) {
-      const s = i ? -1 : 1, ph = cyc + (i ? Math.PI : 0), u = ((ph / Math.PI) % 2 + 2) % 2; // 0..1 the foot swings, 1..2 it is planted
-      const lift = u < 1 ? Math.sin(u * Math.PI) * mix(.05 + .2 * S.run, .06, lat) * amp : 0, along = u < 1 ? -Math.cos(u * Math.PI) * st : st * (3 - 2 * u);
+      const s = i ? -1 : 1, lift = Math.max(W_[C.yR + i], 0) * leg * big, along = W_[C.zR + i] * stride * amp;
       const F = V(hr.x * s * base + dirx * along, .0 + lift + (S.h > .02 ? S.h * .8 : 0) + hop, hr.z * s * base + dirz * along + (i ? -.06 : .06) * (1 - S.run));
       // The stance changes with a real step: the foot lifts while it travels
       const so = AT[i ? 'fl' : 'fr'], w = this.v, sf = this.step[i], gx = w[so] * still, gz = w[so + 2] * still, ks_ = snap ? 1 : 1 - Math.exp(-dt * 13), ex = (gx - sf.x), ez = (gz - sf.z); sf.x += ex * ks_; sf.z += ez * ks_;
       F.x += sf.x; F.z += sf.z; F.y += (w[so + 1] + clamp(Math.hypot(ex, ez) - .03, 0, .12) * .5) * still;
-      const heel = (w[AT[i ? 'hl' : 'hr']] + Math.max(0, wt * -s) * .28 * sway) * still * .85;
-      const H = P.clone().addScaledVector(hj, s * r.hip);
-      const fy = S.hip + S.hw * still * .55, A = V(F.x + Math.sin(fy) * .12 * (1 - Math.cos(heel)), F.y + r.ank + Math.sin(heel) * .13, F.z - Math.cos(fy) * .12 * (1 - Math.cos(heel))), kd = S.hip + S.hw * still * .7, pole = V(Math.sin(kd) + s * .18, 0, -Math.cos(kd));
+      // A planted foot stays where it is; when the body has gone too far, it takes a small step
+      const lk = this.lock[i], wx = p.x + F.x * side, wz = p.z + F.z * side, down = F.y < .012; if (snap) { lk.x = lk.z = 0; lk.on = lk.go = false; }
+      if (down && lk.on && !lk.go && !snap) { lk.x = lk.wx - wx; lk.z = lk.wz - wz; if (Math.hypot(lk.x, lk.z) > .17) lk.go = true; } else { const e = Math.exp(-dt * 10); lk.x *= e; lk.z *= e; if (Math.hypot(lk.x, lk.z) < .025) lk.go = false; }
+      lk.on = down; lk.wx = wx + lk.x; lk.wz = wz + lk.z; F.x += lk.x * side; F.z += lk.z * side; lk.h += ((lk.go && down ? Math.min(Math.hypot(lk.x, lk.z), .2) * .4 : 0) - lk.h) * (snap ? 1 : 1 - Math.exp(-dt * 22)); F.y += lk.h;
+      const heel = (w[AT[i ? 'hl' : 'hr']] + Math.max(0, wt * -s) * .28 * sway) * still * .85 + W_[C.pR + i] * big, up = Math.max(heel, 0);
+      const H = P.clone().addScaledVector(hj, s * r.hip); H.y += s * r.hip * Math.sin(roll);
+      const fy = S.hip + S.hw * still * .55, A = V(F.x + Math.sin(fy) * .12 * (1 - Math.cos(up)), F.y + r.ank + Math.sin(up) * .13, F.z - Math.cos(fy) * .12 * (1 - Math.cos(up))), kd = S.hip + S.hw * still * .7, pole = V(Math.sin(kd) + s * .18, 0, -Math.cos(kd));
       const kn = this.#ik(H, A, r.th, r.shn, pole), ft = bn[B.ftR + i];
       this.#set(B.thR + i, H, kn, pole); this.#set(B.shR + i, kn, A, pole);
-      ft.position.copy(A); this.foot[i].position.copy(A).y -= r.ank; ft.rotation.set(lift > .02 ? -lift * 2.2 * (dirz < 0 ? 1 : .4) - heel : -heel, -S.hip * .85 - S.hw * still * .55 - s * .22 * (1 - S.run), 0, 'YXZ');
+      ft.position.copy(A); this.foot[i].position.copy(A).y -= r.ank; ft.rotation.set(-heel, -S.hip * .85 - S.hw * still * .55 - s * .22 * (1 - S.run), 0, 'YXZ');
     }
     // Spine: each level leans and turns a little more than the one below
-    const lx = spine.x / spine.y, lz = spine.z / spine.y, lvl = (b, at, k, a) => { const o = bn[b]; o.position.copy(at); frame(o.quaternion, V(), V(lx * k, 1, lz * k), V(Math.sin(a), 0, -Math.cos(a))); return o; };
+    const lx = spine.x / spine.y, lz = spine.z / spine.y, lvl = (b, at, k, a) => { const o = bn[b]; o.position.copy(at); frame(o.quaternion, V(), V(lx * k - (b === B.pelvis ? roll : 0), 1, lz * k), V(Math.sin(a), 0, -Math.cos(a))); return o; };
     const on = (o, off) => off.clone().applyQuaternion(o.quaternion).add(o.position);
-    const pe = lvl(B.pelvis, P, .45, hip), be = lvl(B.belly, on(pe, r.toBelly), .95, mix(hip, tw, .5)), ch = lvl(B.chest, on(be, r.toChest), 1.25, tw), nk = on(ch, r.toNeck);
+    const pe = lvl(B.pelvis, P, .45, hip + W_[C.yaw] * big * calm), be = lvl(B.belly, on(pe, r.toBelly), .95, mix(hip, tw, .5)), ch = lvl(B.chest, on(be, r.toChest), 1.25, tw), nk = on(ch, r.toNeck);
     // Arms
     const free = S.run * clamp(1 - p.prep * 2, 0, 1) * (p.s ? 0 : 1), D = S.D.clone().normalize();
     for (let i = 0; i < 2; i++) {
       const s = i ? -1 : 1, two = i ? clamp(S.two, 0, 1) * (1 - free) : 1, tgt = i === 0 ? S.R.clone() : S.L.clone();
-      if (i === 0) { tgt.x += Math.sin(cyc) * dirx * .1 * free; tgt.z -= Math.sin(cyc) * .16 * free; tgt.x += .12 * free; }
-      else { tgt.lerp(S.R.clone().addScaledVector(D, .1), two); tgt.z += Math.sin(cyc) * .24 * free; tgt.x -= .14 * free; tgt.y -= .05 * free; }
+      if (i === 0) { const q = W_[C.aR] * leg * big * 1.25 * free; tgt.x += Math.sin(S.hip * .55) * q; tgt.z -= Math.cos(S.hip * .55) * q; tgt.x += .12 * free; }
+      else { tgt.lerp(S.R.clone().addScaledVector(D, .1), two); const q = W_[C.aL] * leg * big * 1.9 * free; tgt.x += Math.sin(S.hip * .55) * q; tgt.z -= Math.cos(S.hip * .55) * q; tgt.y += Math.max(q, 0) * .45; tgt.x -= .14 * free; tgt.y -= .05 * free; }
       // The shoulder follows the hand, up and forward
       const Cl = on(ch, r.toClav[i]), Sh = on(ch, r.toSh[i]), cl = Cl.distanceTo(Sh), to = tgt.clone().sub(Sh);
       Sh.y += clamp(to.y / .5, 0, 1) * .055 + breath * deep * .006; Sh.addScaledVector(to.setY(0), .05 * clamp((to.length() - .2) * 3, 0, 1)); Sh.sub(Cl).setLength(cl).add(Cl);

@@ -1,2 +1,2 @@
 // The only place where the version is written: android/app/build.gradle.kts reads it from here.
-export const VERSION = '2.1', BUILD = 14;
+export const VERSION = '2.2', BUILD = 15;
