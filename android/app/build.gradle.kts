@@ -11,8 +11,8 @@ android {
         applicationId = "com.lignedefond.game"
         minSdk = 26
         targetSdk = 35
-        versionCode = 2
-        versionName = "1.1"
+        versionCode = 3
+        versionName = "1.2"
     }
 
     buildTypes {
@@ -35,7 +35,7 @@ android {
 // copied into the APK's assets at build time so there is a single source.
 val copyGame by tasks.registering(Copy::class) {
     from(rootProject.projectDir.parentFile) {
-        include("index.html", "style.css", "icon.svg", "src/**", "vendor/**")
+        include("index.html", "style.css", "icon.svg", "src/**", "vendor/**", "assets/**")
     }
     into(layout.buildDirectory.dir("generated/gameAssets/game"))
 }

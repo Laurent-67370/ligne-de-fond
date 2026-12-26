@@ -4,6 +4,8 @@ import { FORMATS } from './rules.js';
 import { PLAYERS, COURTS, LEVELS, STYLES } from './data.js';
 import { Match } from './match.js';
 import { Athlete } from './athlete.js';
+import { preload } from './body.js';
+await preload(PLAYERS.map(p => p.id));
 import { buildVenue } from './venue.js';
 import * as snd from './audio.js';
 import { inp, handlers, poll, bindTouch } from './input.js';
@@ -32,7 +34,7 @@ const trail = new T.Mesh(trailG, new T.MeshBasicMaterial({ vertexColors: true, t
 props.add(ballM, blob, ring, markM, trail);
 
 function setVenue(id) { const k = id + cfg.q; if (k === venueKey) return; venue?.scene.remove(props); men.forEach(m => m.root.removeFromParent()); venue?.dispose(); venue = buildVenue(gl, id, cfg.q); venueKey = k; venue.scene.add(props); men.forEach(m => venue.scene.add(m.root)); applyVol(); }
-function setMen(a, b) { const k = a.id + b.id; if (k === menKey) return; men.forEach(m => { m.root.removeFromParent(); m.dispose(); }); men = [new Athlete(a), new Athlete(b)]; if (a.top === b.top) men[1].mats[1].color.set('#e9e2d0'); men.forEach(m => venue.scene.add(m.root)); menKey = k; }
+function setMen(a, b) { const k = a.id + b.id; if (k === menKey) return; men.forEach(m => { m.root.removeFromParent(); m.dispose(); }); men = [new Athlete(a), new Athlete(b)]; men.forEach(m => venue.scene.add(m.root)); menKey = k; }
 
 function drawSnap(s, dt) {
   men[0].update(s.p[0], 1, s.b, dt); men[1].update(s.p[1], -1, s.b, dt);
