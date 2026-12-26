@@ -11,16 +11,25 @@ android {
         applicationId = "com.lignedefond.game"
         minSdk = 26
         targetSdk = 35
-        versionCode = 7
-        versionName = "1.5"
+        versionCode = 8
+        versionName = "1.6"
+    }
+
+    // The private key never enters the repository: the CI hands it over from the SIGNING_KEY secret.
+    val keyFile = System.getenv("KEYSTORE_FILE")?.takeIf { it.isNotBlank() }
+    if (keyFile != null) signingConfigs.create("fixed") {
+        storeFile = file(keyFile)
+        storeType = "PKCS12"
+        storePassword = System.getenv("KEYSTORE_PASSWORD")
+        keyAlias = "ligne"
+        keyPassword = System.getenv("KEYSTORE_PASSWORD")
     }
 
     buildTypes {
         release {
             isMinifyEnabled = false
-            // Signed with the debug key so the release APK installs out of the box.
-            // Replace with your own keystore before publishing on a store.
-            signingConfig = signingConfigs.getByName("debug")
+            // Without the key (local builds, forks) the debug key still gives an installable APK.
+            signingConfig = signingConfigs.getByName(if (keyFile != null) "fixed" else "debug")
         }
     }
     compileOptions {

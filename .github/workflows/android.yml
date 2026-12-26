@@ -22,12 +22,23 @@ jobs:
         run: node tools/sim.mjs courts
       - name: Build the APK
         working-directory: android
+        env:
+          SIGNING_KEY: ${{ secrets.SIGNING_KEY }}   # "password:base64 of the PKCS12 keystore"
         run: |
+          if [ -n "$SIGNING_KEY" ]; then
+            KEY=$(printf %s "$SIGNING_KEY" | tr -d '[:space:]')
+            export KEYSTORE_PASSWORD="${KEY%%:*}" KEYSTORE_FILE="$RUNNER_TEMP/key.p12"
+            echo "::add-mask::$KEYSTORE_PASSWORD"
+            printf %s "${KEY#*:}" | base64 -d > "$KEYSTORE_FILE"
+          else
+            echo "::warning::SIGNING_KEY is missing: signed with a throwaway debug key"
+          fi
           chmod +x gradlew
           echo "sdk.dir=$ANDROID_HOME" > local.properties
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
           ./gradlew --no-daemon assembleRelease
           cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/ligne-de-fond.apk"
+          rm -f "$RUNNER_TEMP/key.p12"
       - uses: actions/upload-artifact@v4
         with:
           name: ligne-de-fond-apk
