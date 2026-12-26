@@ -13,7 +13,7 @@ const bot = (n, until) => pg.evaluate(([n, u]) => { const G = __game, f = new Fu
 pg.on('pageerror', e => { console.log('ERREUR PAGE', e.stack); process.exitCode = 1; });
 export { pg, step, snap, bot };
 if (want('home')) { await step(4); await snap('home'); }
-if (want('setup')) { await pg.click('[data-go=quick]'); await step(3); await snap('setup'); await pg.evaluate(() => __game.home()); }
+if (want('setup')) { await pg.click('.rail [data-go=play]'); await step(3); await snap('setup'); await pg.evaluate(() => __game.home()); }
 for (const c of [0, 1, 2, 3, 4]) if (want('court' + c)) { await pg.evaluate(c => { __game.cfg.court = c; __game.cfg.me = c; __game.cfg.op = c + 1; __game.cfg.cam = 0; __game.play(); }, c); await step(3); await snap('court' + c); }
 if (errs.length) { console.log('ERREURS', errs.slice(0, 5).join('\n')); process.exitCode = 1; } else console.log('aucune erreur JS');
 if (!process.env.KEEP) { await br.close(); srv.close(); }

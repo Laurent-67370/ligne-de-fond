@@ -8,13 +8,18 @@ const I = {
   duo: 'M8 4a3.500 3.500 0 1 1 0 7 3.500 3.500 0 0 1 0-7zm8 0a3.500 3.500 0 1 1 0 7 3.500 3.500 0 0 1 0-7zM1.500 20v-2.500C1.500 14.500 4.500 13 8 13c1.500 0 2.900.3 4 .8 1.100-.5 2.500-.8 4-.8 3.500 0 6.500 1.500 6.500 4.500V20H14v-2h6.500v-.5c0-1.500-2-2.500-4.500-2.500-.7 0-1.400.1-2 .2.3.7.5 1.400.5 2.300V20z',
   car: 'M12 1.800 14.900 8l6.700.8-5 4.600 1.400 6.700L12 16.800 6 20.100l1.400-6.700-5-4.600L9.100 8z',
   share: 'M17 2a3 3 0 1 1-2.300 4.900L9.500 9.900a3 3 0 0 1 0 4.200l5.200 3A3 3 0 1 1 14 19l-5.700-3.300a3 3 0 1 1 0-7.400L14 5a3 3 0 0 1 3-3z',
+  prof: 'M12 3a4.500 4.500 0 1 1 0 9 4.500 4.500 0 0 1 0-9zM3.500 21v-2c0-3.300 3.800-5 8.500-5s8.500 1.700 8.500 5v2z',
   help: 'M7 7h10a5 5 0 0 1 4.900 6l-.8 4a2.600 2.600 0 0 1-4.500 1.200L14.500 16h-5l-2.100 2.200A2.600 2.600 0 0 1 2.900 17l-.8-4A5 5 0 0 1 7 7zm0 2.500v1.500H5.500v1.800H7v1.500h1.800v-1.500h1.500V11H8.800V9.500zm9.200 0a1.200 1.200 0 1 0 0 2.400 1.200 1.200 0 0 0 0-2.400zm-1.800 2.600a1.200 1.200 0 1 0 0 2.400 1.200 1.200 0 0 0 0-2.400z',
   opts: 'M4 6h8.200a3 3 0 0 1 5.600 0H20v2h-2.200a3 3 0 0 1-5.600 0H4zm0 10h2.200a3 3 0 0 1 5.600 0H20v2h-8.200a3 3 0 0 1-5.600 0H4z',
   play: 'M7 4v16l13-8z', left: 'M15 4 7 12l8 8 1.800-1.800L10.600 12l6.200-6.200z', right: 'M9 4l8 8-8 8-1.800-1.800L13.400 12 7.200 5.800z', edit: 'M4 16.500V20h3.500L18 9.500 14.500 6zM20.400 7.100a1 1 0 0 0 0-1.400l-2.100-2.100a1 1 0 0 0-1.400 0L15.400 5 19 8.600z',
 };
 export const icon = n => `<svg viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="${I[n]}"/></svg>`;
-export const TABS = [['home', 'Accueil'], ['quick', 'Match'], ['duo', 'En ligne'], ['car', 'Carrière'], ['tour', 'Tournoi'], ['train', 'Entraînement'], ['help', 'Commandes'], ['opts', 'Options']];
-export const rail = cur => `<nav class="rail" aria-label="Menu principal">${TABS.map(([k, t]) => `<button data-go="${k}"${k === cur ? ' aria-current="page"' : ''}>${icon(k)}<span>${t}</span></button>`).join('')}</nav>`;
+export const TABS = [['home', 'Accueil'], ['play', 'Jouer'], ['duo', 'En ligne'], ['prof', 'Mon joueur'], ['opts', 'Réglages']];
+// Four ways to play share one tab, and so do the two sides of my player.
+export const PLAYS = [['quick', 'Match'], ['car', 'Carrière'], ['tour', 'Tournoi'], ['train', 'Entraînement']], MINE = [['prof', 'Profil'], ['look', 'Apparence']];
+export const tabOf = k => PLAYS.some(p => p[0] === k) ? 'play' : k === 'look' ? 'prof' : k;
+export const hub = (a, cur) => `<div class="seg hub">${a.map(([k, t]) => `<button data-go="${k}" aria-pressed="${k === cur}">${t}</button>`).join('')}</div>`;
+export const rail = cur => `<nav class="rail" aria-label="Menu principal">${TABS.map(([k, t]) => `<button data-go="${k}"${k === tabOf(cur) ? ' aria-current="page"' : ''}>${icon(k === 'play' ? 'quick' : k)}<span>${t}</span></button>`).join('')}</nav>`;
 export const face = i => `<img${i >= ME ? ` data-own="${i}"` : ''} src="${who(i).pic || `assets/ui/p-${who(i).id}.webp`}" alt="" draggable="false">`;
 export const courtPic = i => `<img src="assets/ui/c-${COURTS[i].id}.webp" alt="" draggable="false">`;
 export const list = a => `<div class="list">${a.map(([k, t]) => `<button data-go="${k}"><span>${t}</span></button>`).join('')}</div>`;
