@@ -82,6 +82,8 @@ export class Athlete {
     const idle = v < .5 && p.prep < .1 && !p.s && p.toss === -2 && !p.mood ? 1 : 0; this.sway += (idle * (this.g.sway || 1) - this.sway) * ks; const wt = Math.sin(this.time * (2.1 + (this.g.sway || 1) * .9)), sway = this.sway;
     // Leaning into a start and against a stop
     if (!snap) { const ka = 1 - Math.exp(-dt * 9); S.ax += (clamp((vx - S.lvx) / dt, -11, 11) - S.ax) * ka; S.az += (clamp((vz - S.lvz) / dt, -11, 11) - S.az) * ka; } S.lvx = vx; S.lvz = vz;
+    // On clay a hard stop ends in a slide: the planted feet travel with the body (alive.js draws the marks)
+    const brake = v > .1 ? -(S.ax * vx + S.az * vz) / v : 0; this.slide = !!this.clay && !snap && (this.slide ? v > .35 && brake > .8 : v > 1.3 && brake > 4);
     const crouch = Math.max(S.c - S.h * .6, -.02) + S.run * .03, P = V(S.mx * still + wt * .022 * sway + S.ax * .006, r.hipY - .03 - crouch + S.h + hop + W_[C.h] * leg * big * .85 + breath * .003 + Math.abs(wt) * .012 * sway, S.mz * mix(.4, 1, still) + S.az * .006);
     const tw = S.w + W_[C.sho] * big * calm * .8 + (p.prep < .2 && !p.s ? S.hip * .55 : S.hip * .1);
     const lean = S.l + S.run * .1 - breath * deep * .012, spine = V(S.b + Math.sin(S.hip * .6) * S.run * .12 + dirx * S.run * .07 + S.ax * .017, 1, -lean * .75 + dirz * S.run * .04 + S.az * .015).normalize();
@@ -98,7 +100,7 @@ export class Athlete {
       F.x += sf.x; F.z += sf.z; F.y += (w[so + 1] + clamp(Math.hypot(ex, ez) - .03, 0, .12) * .5) * still;
       // A planted foot stays where it is; when the body has gone too far, it takes a small step
       const lk = this.lock[i], wx = p.x + F.x * side, wz = p.z + F.z * side, down = F.y < .012; if (snap) { lk.x = lk.z = 0; lk.on = lk.go = false; }
-      if (down && lk.on && !lk.go && !snap) { lk.x = lk.wx - wx; lk.z = lk.wz - wz; if (Math.hypot(lk.x, lk.z) > .17) lk.go = true; } else { const e = Math.exp(-dt * 10); lk.x *= e; lk.z *= e; if (Math.hypot(lk.x, lk.z) < .025) lk.go = false; }
+      if (this.slide && lk.on) { lk.wx += p.vx * dt * .8; lk.wz += p.vz * dt * .8; } if (down && lk.on && !lk.go && !snap) { lk.x = lk.wx - wx; lk.z = lk.wz - wz; if (Math.hypot(lk.x, lk.z) > .17) lk.go = true; } else { const e = Math.exp(-dt * 10); lk.x *= e; lk.z *= e; if (Math.hypot(lk.x, lk.z) < .025) lk.go = false; }
       lk.on = down; lk.wx = wx + lk.x; lk.wz = wz + lk.z; F.x += lk.x * side; F.z += lk.z * side; lk.h += ((lk.go && down ? Math.min(Math.hypot(lk.x, lk.z), .2) * .4 : 0) - lk.h) * (snap ? 1 : 1 - Math.exp(-dt * 22)); F.y += lk.h;
       const heel = (w[AT[i ? 'hl' : 'hr']] + Math.max(0, wt * -s) * .28 * sway) * still * .85 + W_[C.pR + i] * big, up = Math.max(heel, 0);
       const H = P.clone().addScaledVector(hj, s * r.hip); H.y += s * r.hip * Math.sin(roll);

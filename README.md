@@ -87,3 +87,11 @@ Calculs dans `src/camera.js`, contrôle avec `node tools/camera.mjs <dossier>`.
 - `src/lessons.js` : les cinq leçons de prise en main, proposées à l'accueil tant qu'aucun match n'a été joué, puis dans Entraînement et dans Réglages, Commandes.
 - Profil : bilan et records de tous les modes (`ldf.rec`), derniers matchs (`ldf.last`).
 - Test : `node tools/lessons.mjs <dossier>`.
+
+## Lumière, vie du court, télévision et musique
+
+- **Moment** (`src/venue.js`, table `LIGHT`) : lumière habituelle du court, matin, soir, nuit, ciel couvert, ou un moment tiré au sort à chaque match. La Halle, couverte, n'en tient pas compte.
+- **Vie du court** (`src/alive.js`) : glissades et impacts marqués sur la terre battue, poussière, ramasseurs de balles. Les ramasseurs sont des photographies de deux corps MakeHuman animés comme les joueurs : `node tools/kids.mjs <dossier>` puis `python tools/bodies/kids.py <dossier>` refont `assets/kids.webp`.
+- **Télévision** : ralenti automatique sur les plus beaux points (jamais en ligne), statistiques entre les jeux. Un réglage coupe les deux.
+- **Musique des menus** (`src/audio.js`) : composée à la volée, muette pendant les matchs.
+- Contrôle : `node tools/tv.mjs <dossier> [sky|life|tv]`.

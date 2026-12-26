@@ -171,26 +171,41 @@ function furniture(g) {
   for (const [x, z] of [[-.3, -.35], [.3, -.35], [-.3, .35], [.3, .35]]) box(g, .05, 1.9, .05, s + x, .95, z, w); box(g, .75, .06, .8, s, 1.9, 0, w); box(g, .1, .7, .7, s + .34, 2.25, 0, gr);
   for (const z of [-3.4, 3.4]) { box(g, .55, .08, 1.9, s + .2, .45, z, w); box(g, .06, .5, 1.9, s + .45, .75, z, w); box(g, .4, .3, .7, s + .2, .15, z, mat('#c4482f')); }
 }
-function sky(scene, top, mid, low, sunDir) {
+function sky(scene, top, mid, low, sunDir, mode) {
   const m = new T.ShaderMaterial({ side: T.BackSide, depthWrite: false, fog: false, uniforms: { a: { value: new T.Color(top) }, b: { value: new T.Color(mid) }, c: { value: new T.Color(low) }, s: { value: sunDir } },
     vertexShader: 'varying vec3 d;void main(){d=normalize(position);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
     fragmentShader: `varying vec3 d;uniform vec3 a,b,c,s;float h(vec2 p){return fract(sin(dot(p,vec2(12.9,78.2)))*43758.5);}float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+1.),f.x),f.y);}
     void main(){vec3 v=normalize(d);float y=max(v.y,0.);vec3 k=mix(c,b,smoothstep(0.,.22,y));k=mix(k,a,smoothstep(.15,.8,y));
-    ${sunDir.w ? `vec2 p=v.xz/(y+.12)*1.6;float q=n(p)*.55+n(p*2.1)*.28+n(p*4.3)*.17;k=mix(k,vec3(1.),smoothstep(.5,.85,q)*.6*smoothstep(.02,.25,y));k+=vec3(1.,.85,.6)*pow(max(dot(v,s.xyz),0.),200.)*1.5+vec3(1.,.7,.4)*pow(max(dot(v,s.xyz),0.),8.)*.18;` : ''}
+    ${mode === 'stars' ? `vec2 p=vec2(atan(v.z,v.x)*60.,v.y*95.);vec2 i=floor(p);float q=h(i);vec2 o=fract(p)-.5-(vec2(h(i+3.),h(i+7.))-.5)*.6;k+=vec3(.8,.87,1.)*step(.965,q)*smoothstep(.13,.0,length(o))*smoothstep(.05,.3,y)*(q-.95)*24.;` : mode === 'clouds' ? `vec2 p=v.xz/(y+.16)*1.3;float q=n(p)*.5+n(p*2.3)*.3+n(p*4.9)*.2;k*=mix(.74,1.16,smoothstep(.25,.8,q)*smoothstep(0.,.2,y)+.36*(1.-smoothstep(0.,.2,y)));` : `vec2 p=v.xz/(y+.12)*1.6;float q=n(p)*.55+n(p*2.1)*.28+n(p*4.3)*.17;k=mix(k,vec3(1.),smoothstep(.5,.85,q)*.6*smoothstep(.02,.25,y));k+=vec3(1.,.85,.6)*pow(max(dot(v,s),0.),200.)*1.5+vec3(1.,.7,.4)*pow(max(dot(v,s),0.),8.)*.18;`}
     gl_FragColor=vec4(k,1.);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}` });
   const o = new T.Mesh(new T.SphereGeometry(180, 32, 20), m); o.frustumCulled = false; scene.add(o); return o;
 }
 
-export function buildVenue(renderer, id, q) {
+// The light of the moment. dir: towards the sun; sky: zenith, middle, horizon; mode: what the sky shows; people, glow: light on the spectators and on the dust.
+const LIGHT = {
+  day: { dir: [-13, 24, 11], sky: ['#2467b8', '#77abe0', '#d7e6ee'], mode: 'sun', env: .5, hemi: ['#dcecff', .75], sun: ['#fff3df', 3.1], people: '#f4f4f0', fog: ['#c3d6e2', 55, 190], glow: 1 },
+  gold: { dir: [-20, 13, 9], sky: ['#3f6fae', '#9db8d0', '#f4cf9d'], mode: 'sun', env: .5, hemi: ['#ffe2bd', .75], sun: ['#ffcb8c', 3.3], people: '#ffe9cf', fog: ['#e6cba5', 55, 190], glow: 1 },
+  morning: { dir: [20, 13, 7], sky: ['#4a86c6', '#a4c9e4', '#fbe9d0'], mode: 'sun', env: .55, hemi: ['#e2ecff', .85], sun: ['#ffe6c4', 2.9], people: '#f7f1e6', fog: ['#e3e6e2', 34, 150], glow: 1 },
+  sunset: { dir: [-21, 10.5, -7], sky: ['#2c3d78', '#b97a86', '#ffae63'], mode: 'sun', env: .75, hemi: ['#ffd6c6', 1.35], sun: ['#ffa463', 3.2], people: '#ffcfa6', fog: ['#dd9d77', 50, 185], glow: .85 },
+  night: { dir: [-9, 26, 10], sky: ['#04060f', '#0a1226', '#1c2744'], mode: 'stars', env: .55, hemi: ['#c9d8ff', .9], sun: ['#f4f7ff', 2.6], people: '#8f98ac', fog: null, glow: .75 },
+  cloudy: { dir: [-8, 25, 9], sky: ['#8b98a5', '#a9b4bd', '#c9d0d2'], mode: 'clouds', env: .8, hemi: ['#e6edf2', 1.7], sun: ['#eef2f5', .95], people: '#dfe3e4', fog: ['#bcc6ca', 38, 160], glow: .9 },
+};
+export const MOMENTS = ['', 'morning', 'sunset', 'night', 'cloudy'];
+// Floodlights for the outdoor courts at night
+function masts(g, x, z) {
+  const pole = mat('#3a444b', .5, { metalness: .5 }), lamp = new T.MeshBasicMaterial({ color: new T.Color(3.2, 3.2, 3.3) });
+  for (const sx of [-1, 1]) for (const sz of [-1, 0, 1]) { box(g, .22, 12, .22, sx * x, 6, sz * z, pole, false); const h = new T.Group(); h.position.set(sx * x, 12, sz * z); h.lookAt(0, 0, sz * z * .4); g.add(h); box(h, 2.4, 1.1, .12, 0, 0, -.05, pole, false); for (let i = 0; i < 6; i++) box(h, .62, .4, .06, (i % 3 - 1) * .76, i < 3 ? .26 : -.26, .05, lamp, false); }
+}
+export function buildVenue(renderer, id, q, moment = 0) {
   seed = 4242; const c = COURTS.find(k => k.id === id), scene = new T.Scene(), g = new T.Group(); scene.add(g); const big = q > 0;
-  const night = !!c.night, gold = c.sun === 'gold', dir = new T.Vector3(...(night ? [-9, 26, 10] : gold ? [-20, 13, 9] : [-13, 24, 11]));
-  const sd = dir.clone().normalize(), sv = new T.Vector4(sd.x, sd.y, sd.z, night ? 0 : 1);
-  const dome = night ? sky(scene, '#04060f', '#0a1226', '#1c2744', sv) : gold ? sky(scene, '#3f6fae', '#9db8d0', '#f4cf9d', sv) : sky(scene, '#2467b8', '#77abe0', '#d7e6ee', sv);
+  const L = LIGHT[c.decor !== 'hall' && MOMENTS[moment] || (c.night ? 'night' : c.sun === 'gold' ? 'gold' : 'day')], night = L === LIGHT.night, dir = new T.Vector3(...L.dir);
+  const deep = c.decor === 'stadium' && !night, fill = deep ? 1.7 : 1; if (deep) dir.y = Math.max(dir.y, 27); // high stands: the sun has to come over them
+  const dome = sky(scene, ...L.sky, dir.clone().normalize(), L.mode);
   { const p = new T.PMREMGenerator(renderer), es = new T.Scene(), d2 = dome.clone(); es.add(d2); const fl = new T.Mesh(new T.CircleGeometry(100, 16), new T.MeshBasicMaterial({ color: shade(c.out, .7) })); fl.rotation.x = -Math.PI / 2; fl.position.y = -4; es.add(fl);
     if (night) for (const [x, z] of [[-30, -30], [30, -30], [-30, 30], [30, 30]]) { const l = new T.Mesh(new T.BoxGeometry(16, 6, 16), new T.MeshBasicMaterial({ color: new T.Color(6, 6, 6.4) })); l.position.set(x, 34, z); es.add(l); }
-    scene.environment = p.fromScene(es, .02).texture; scene.environmentIntensity = night ? .55 : .5; p.dispose(); }
-  scene.add(new T.HemisphereLight(night ? '#c9d8ff' : gold ? '#ffe2bd' : '#dcecff', shade(c.out, 1), night ? .9 : .75));
-  const sun = new T.DirectionalLight(night ? '#f4f7ff' : gold ? '#ffcb8c' : '#fff3df', night ? 2.6 : gold ? 3.3 : 3.1); sun.position.copy(dir); sun.target.position.set(0, 0, 0); scene.add(sun, sun.target);
+    scene.environment = p.fromScene(es, .02).texture; scene.environmentIntensity = L.env * fill; p.dispose(); }
+  scene.add(new T.HemisphereLight(L.hemi[0], shade(c.out, 1), L.hemi[1] * fill));
+  const sun = new T.DirectionalLight(...L.sun); sun.position.copy(dir); sun.target.position.set(0, 0, 0); scene.add(sun, sun.target);
   sun.castShadow = q >= 0; sun.shadow.mapSize.setScalar(q > 1 ? 4096 : 2048); Object.assign(sun.shadow.camera, { left: -13, right: 13, top: 19, bottom: -19, near: 2, far: 70 }); sun.shadow.bias = -.0006; sun.shadow.normalBias = .02;
   // ground
   const [bc, bx] = canvas(128, 128), id2 = bx.createImageData(128, 128); for (let i = 0; i < id2.data.length; i += 4) { const v = 120 + rnd() * 60; id2.data[i] = id2.data[i + 1] = id2.data[i + 2] = v; id2.data[i + 3] = 255; } bx.putImageData(id2, 0, 0);
@@ -202,9 +217,9 @@ export function buildVenue(renderer, id, q) {
   const f = big ? 1 : .55, ring = (n, r0, r1, h0, h1) => Array.from({ length: n }, (_, i) => { const a = i / n * 6.283 + rr(-.1, .1), r = rr(r0, r1); return [Math.cos(a) * r, Math.sin(a) * r * 1.15, rr(h0, h1)]; });
   let seats = [];
   if (c.decor === 'stadium') {
-    boards(g, 9.9, 18.4, '#101c33', ['LIGNE DE FOND', 'ARÈNE DE MINUIT', 'LIGNE DE FOND', 'ARÈNE DE MINUIT'], true); const o = { col: '#3a4454', seat: '#1c4f86', fill: .93 * f, gap: 8, flare: .9 };
+    boards(g, 9.9, 18.4, '#101c33', ['LIGNE DE FOND', 'ARÈNE DE MINUIT', 'LIGNE DE FOND', 'ARÈNE DE MINUIT'], night); const o = { col: '#3a4454', seat: '#1c4f86', fill: .93 * f, gap: 8, flare: .9 };
     for (const d of ['x+', 'x-']) seats.push(...stand(g, d, 11, 36, 19, o)); for (const d of ['z+', 'z-']) seats.push(...stand(g, d, 19.5, 20, 19, { ...o, flare: 1.7 }));
-    const lm = new T.MeshBasicMaterial({ color: new T.Color(3, 3, 3.2) }), roof = mat('#1b2331', .6, { side: T.DoubleSide });
+    const lm = new T.MeshBasicMaterial({ color: night ? new T.Color(3, 3, 3.2) : new T.Color('#b9c0c6') }), roof = mat('#1b2331', .6, { side: T.DoubleSide });
     for (const s of [-1, 1]) { const r1 = box(g, 12, .4, 76, s * 27, 17.5, 0, roof, false); r1.rotation.z = s * .12; const r2 = box(g, 46, .4, 12, 0, 17.5, s * 36, roof, false); r2.rotation.x = -s * .12;
       for (let i = -5; i <= 5; i++) { box(g, .5, .5, 2.6, s * 21, 16.4, i * 5.6, lm, false); if (Math.abs(i) < 4) box(g, 2.6, .5, .5, i * 5.4, 16.4, s * 30, lm, false); } }
   } else if (c.decor === 'club') {
@@ -233,10 +248,11 @@ export function buildVenue(renderer, id, q) {
     const lm = new T.MeshBasicMaterial({ color: new T.Color(2.4, 2.4, 2.3) }); box(g, 42, .3, 60, 0, 14.6, 0, mat('#39424f', .9), false);
     for (let i = -4; i <= 4; i++) { const a = new T.Mesh(new T.TorusGeometry(24, .35, 6, 24, 1.86), wood); a.rotation.z = Math.PI / 2 - .93; a.position.set(0, -10.2, i * 6.4); g.add(a); for (const s of [-1, 0, 1]) box(g, 4.2, .12, .5, s * 8.5, 12.4, i * 6.4 + 3.2, lm, false); }
   }
+  if (night && c.decor !== 'stadium' && c.decor !== 'hall') masts(g, c.decor === 'park' ? 16.5 : 18, 13);
   const people = seats.length; seats.push([7.32, 1.5, 0, -1, 0, { who: 6, col: '#22314d' }]); // the umpire, on the high chair
-  crowd(g, seats, night ? '#8f98ac' : c.decor === 'hall' ? '#c9ccd0' : gold ? '#ffe9cf' : '#f4f4f0');
-  if (!night) scene.fog = new T.Fog(gold ? '#e6cba5' : '#c3d6e2', 55, 190);
-  return { scene, court: c, sun, indoor: c.decor === 'hall', people,
+  crowd(g, seats, c.decor === 'hall' ? '#c9ccd0' : L.people);
+  if (L.fog) scene.fog = new T.Fog(...L.fog); else if (c.decor !== 'stadium' && c.decor !== 'hall') scene.fog = new T.Fog('#121b30', 40, 150);
+  return { scene, court: c, sun, light: c.decor === 'hall' ? '#c9ccd0' : L.people, glow: L.glow, indoor: c.decor === 'hall', people,
     tick(t, cheer, ball) { if (ball) CH.ball.value.lerp(ball, .16); CH.time.value = t; CH.cheer.value += (cheer - CH.cheer.value) * .06; },
     dispose() { scene.traverse(o => { o.geometry?.dispose(); if (o.dispose && o.isInstancedMesh) o.dispose(); for (const m of [].concat(o.material || [])) { if (m.map !== leafT) m.map?.dispose(); m.bumpMap?.dispose(); m.dispose(); } }); scene.environment?.dispose(); sun.shadow.map?.dispose(); } };
 }
