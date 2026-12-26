@@ -1,5 +1,5 @@
 // Everything heard is synthesised: strings, bounces, crowd, menus.
-let ctx, master, crowdG, ambG, noise, rev, revG; export const vol = { fx: .9, crowd: .7 };
+let ctx, master, crowdG, ambG, noise, rev, revG; export const vol = { fx: .9, crowd: .7, music: .45 };
 const now = () => ctx.currentTime;
 export function unlock() {
   if (ctx) { if (ctx.state === 'suspended') ctx.resume(); return; }
@@ -36,3 +36,29 @@ export function applause(k = 1) { // many tiny claps
 }
 export function ooh() { if (quiet()) return; const t = now(); for (const f0 of [260, 330, 410]) { const s = ctx.createBufferSource(); s.buffer = noise; const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = 6; f.frequency.setValueAtTime(f0 * 1.3, t); f.frequency.linearRampToValueAtTime(f0, t + .9); const a = ctx.createGain(); a.gain.setValueAtTime(.0001, t); a.gain.linearRampToValueAtTime(.16 * vol.crowd, t + .2); a.gain.linearRampToValueAtTime(.0001, t + 1.1); s.connect(f).connect(a).connect(master); s.start(t, Math.random(), 1.2); } }
 export function ui(ok) { if (quiet()) return; const t = now(); tone(t, .06, ok ? 520 : 390, ok ? 780 : 380, .13 * vol.fx, 'triangle'); if (ok) tone(t + .05, .09, 780, 790, .1 * vol.fx, 'triangle'); }
+
+// ---- the menus' music: a slow, quiet groove made up as it goes, chords, a bass and a few plucked notes. Nothing plays during a match.
+let musG = null, musOn = false, musT = 0, musI = 0, lead = 4; const BEAT = 60 / 86 / 4;
+const SONG = [[38, [57, 60, 64, 65]], [43, [59, 62, 64, 65]], [36, [55, 59, 62, 64]], [45, [55, 60, 62, 64]], [41, [57, 60, 64, 67]], [40, [55, 59, 62, 67]], [38, [57, 60, 64, 65]], [43, [57, 60, 65, 69]]], SCALE = [60, 62, 64, 67, 69, 72, 74, 76, 79, 81];
+const hz = m => 440 * 2 ** ((m - 69) / 12);
+function note(t, len, m, g, type, cut, att = .01, pan = 0, wet = 0) {
+  const o = ctx.createOscillator(), f = ctx.createBiquadFilter(), a = ctx.createGain(), p = ctx.createStereoPanner(); o.type = type; o.frequency.value = hz(m); o.detune.value = Math.random() * 8 - 4; f.type = 'lowpass'; f.frequency.setValueAtTime(cut, t); f.frequency.exponentialRampToValueAtTime(Math.max(200, cut * .45), t + len);
+  a.gain.setValueAtTime(.0001, t); a.gain.linearRampToValueAtTime(g, t + att); a.gain.exponentialRampToValueAtTime(.0001, t + len); p.pan.value = pan; o.connect(f).connect(a).connect(p).connect(musG); if (wet) { const w = ctx.createGain(); w.gain.value = wet; p.connect(w).connect(musG.echo); } o.start(t); o.stop(t + len + .05);
+}
+function brush(t, g, freq, len) { const s = ctx.createBufferSource(); s.buffer = noise; const f = ctx.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = freq; const a = ctx.createGain(); a.gain.setValueAtTime(g, t); a.gain.exponentialRampToValueAtTime(.0001, t + len); s.connect(f).connect(a).connect(musG); s.start(t, Math.random() * 2, len + .02); }
+/** Called every frame: on = a menu is on screen. Notes are written a little ahead of time. */
+export function music(on) {
+  if (quiet()) return; on = on && vol.music > 0; const t = now();
+  if (!musG) { if (!on) return; musG = ctx.createGain(); musG.gain.value = 0; musG.connect(master); const d = musG.echo = ctx.createDelay(1), b = ctx.createGain(); d.delayTime.value = BEAT * 3; b.gain.value = .34; d.connect(b).connect(d); d.connect(musG); }
+  if (on !== musOn) { musOn = on; if (on && musT < t) { musT = t + .08; musI = 0; } } const want = on ? vol.music * .5 : 0; if (musG.want !== want) { musG.want = want; musG.gain.cancelScheduledValues(t); musG.gain.setTargetAtTime(want, t, on ? .5 : .22); }
+  if (!on) return; if (musT < t - .2) musT = t + .05;
+  for (; musT < t + .5; musT += BEAT, musI++) {
+    const bar = musI >> 4, s = musI & 15, [root, ch] = SONG[bar % SONG.length], at = musT + (s & 1 ? BEAT * .16 : 0), full = bar > 3;
+    if (s === 0) ch.forEach((m, i) => note(at + i * .018, BEAT * 17, m, .042, 'triangle', 1500, .5, i / 3 - .5)); if (s === 10 && bar % 2) ch.forEach((m, i) => note(at, BEAT * 3, m, .026, 'triangle', 1900, .01, .5 - i / 3));
+    if (s === 0 || s === 6 || s === 10 && full) note(at, BEAT * (s ? 3 : 5), s === 10 ? root + 7 : root, .17, 'sine', 700, .012);
+    if (full) { if (s % 4 === 2) brush(at, .03, 7000, .05); if (s === 4 || s === 12) brush(at, .045, 2600, .13); if (s === 0 || s === 8) note(at, .16, 31, .16, 'sine', 300, .004); }
+    if (s % 2 === 0 && Math.random() < (full ? .36 : .2)) { lead = Math.max(0, Math.min(SCALE.length - 1, lead + (Math.random() * 5 | 0) - 2)); note(at, .5, SCALE[lead] + 12, .036, 'triangle', 3200, .004, Math.sin(musI) * .5, .5); }
+  }
+}
+/** For the tests: is it playing? */
+export const musicState = () => ({ on: musOn, gain: musG?.want ?? 0, beat: musI });
