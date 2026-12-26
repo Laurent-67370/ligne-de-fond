@@ -20,6 +20,8 @@ jobs:
           java-version: '17'
       - name: Simulated matches
         run: node tools/sim.mjs courts
+      - name: Match over a simulated network
+        run: node tools/net.mjs
       - name: Build the APK
         working-directory: android
         env:

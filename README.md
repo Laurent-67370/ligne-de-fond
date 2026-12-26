@@ -1,6 +1,6 @@
 # Ligne de Fond — simulation de tennis 3D pour Android
 
-Jeu de tennis 3D original, jouable au doigt ou à la manette, hors ligne. Son schéma de commandes
+Jeu de tennis 3D original, jouable au doigt ou à la manette, hors ligne ou contre un ami à distance. Son schéma de commandes
 (maintenir un coup, viser au stick, puis frapper) et ses outils de replay s'inspirent de
 *Tennis Horizon Pro*, un jeu PC sous Unreal Engine. **Aucun fichier de ce jeu n'est repris** :
 code, joueurs, courts et sons sont générés par le code de ce dossier.
@@ -47,9 +47,13 @@ Dans un navigateur : `python3 -m http.server` dans ce dossier, puis `http://loca
 - `node tools/players.mjs <dossier>` : photos de studio des joueurs.
 - `node tools/menus.mjs <dossier>` : vérifie que les menus tiennent sur les écrans de téléphone.
 - `src/ui.js` : éléments des menus (barre d'onglets, vignettes, réglages, scène du joueur). `node tools/thumbs.mjs <dossier>` refait les vignettes de `assets/ui/`.
+- Jeu en ligne : `src/duel.js` synchronise les deux moitiés du match (chaque téléphone reste maître de son joueur, la balle envoyée est un peu ralentie pour cacher le trajet du réseau), `src/net.js` relie les téléphones (WebRTC, rendez-vous et relais du service public PeerJS). Si le format des messages change, augmenter `PROTO` dans `src/main.js`.
+- `node tools/net.mjs` : joue des matchs entiers sur de mauvais réseaux simulés et vérifie que les deux côtés sont d'accord.
+- `node tools/duo.mjs <dossier>` : deux vraies copies du jeu se rejoignent par code et jouent (demande `npm i --no-save peer`).
 - `node tools/swing.mjs <dossier> [joueur]` : mesure chaque coup (précision du contact, enchaînement hanches, épaules, raquette, fluidité).
 - `node tools/faces.mjs <dossier>` : planche des expressions du visage.
 - Public : `python tools/bodies/build.py <clone de makehuman> --crowd` construit les douze spectateurs, `node tools/crowd.mjs <dossier>` les photographie, `python tools/bodies/atlas.py <dossier>` assemble `assets/crowd.webp`.
 - `node tools/stands.mjs <dossier>` : photos des tribunes sur chaque court.
 - `node tools/gait.mjs <dossier>` : vérifie la démarche (jambes sans à-coups ni croisement, pieds au sol).
 - `vendor/three.module.min.js` : three.js r170 (licence MIT).
+- `vendor/peerjs.min.js` : PeerJS 1.5.5 (licence MIT), chargé seulement pour le jeu en ligne.

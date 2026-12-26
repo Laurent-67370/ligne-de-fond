@@ -3,6 +3,7 @@ package com.lignedefond.game
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Context
+import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import android.os.VibrationEffect
@@ -195,6 +196,12 @@ class MainActivity : Activity() {
             if (v?.hasVibrator() == true) {
                 v.vibrate(VibrationEffect.createOneShot(ms.coerceIn(1, 1000).toLong(), VibrationEffect.DEFAULT_AMPLITUDE))
             }
+        }
+
+        @JavascriptInterface
+        fun share(text: String) = runOnUiThread {
+            val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
+            startActivity(Intent.createChooser(send, null))
         }
 
         @JavascriptInterface
