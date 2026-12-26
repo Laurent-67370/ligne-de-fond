@@ -5,9 +5,9 @@ const DIR = 'assets/players/', cache = {}, V = a => new T.Vector3(...a);
 export const B = Object.fromEntries(['pelvis', 'belly', 'chest', 'neck', 'clavR', 'clavL', 'upR', 'upL', 'foR', 'foL', 'wrR', 'wrL', 'haR', 'haL', 'thR', 'thL', 'shR', 'shL', 'ftR', 'ftL', 'head'].map((n, i) => [n, i]));
 
 // Pictures are decoded before the first frame: a player never appears untextured.
-const pics = {}, pic = async n => { const i = pics[n] = new Image(); i.src = DIR + n + '.webp'; await i.decode(); };
-export const preload = ids => Promise.all([pic('eye'), pic('strands'), ...ids.flatMap(id => [pic(id + '-skin'), pic(id + '-cloth'), pic(id + '-folds')]), ...ids.map(async id => {
-  const b = await (await fetch(DIR + id + '.bin')).arrayBuffer(), n = new DataView(b).getUint32(0, true);
+const pics = {}, pic = async (n, dir = DIR) => { const i = pics[n] = new Image(); i.src = dir + n + '.webp'; await i.decode(); };
+export const preload = (ids, dir = DIR) => Promise.all([pic('eye'), pic('strands'), ...ids.flatMap(id => [pic(id + '-skin', dir), pic(id + '-cloth', dir), pic(id + '-folds', dir)]), ...ids.map(async id => {
+  const b = await (await fetch(dir + id + '.bin')).arrayBuffer(), n = new DataView(b).getUint32(0, true);
   cache[id] = { m: JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, n))), b, o: 4 + n };
 })]);
 

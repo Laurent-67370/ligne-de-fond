@@ -1,4 +1,4 @@
-// Courts and their surroundings, all generated: no image or model files.
+// Courts and their surroundings, generated here, except the spectators' photographs.
 import * as T from '../vendor/three.module.min.js';
 import { COURT, netHeight } from './physics.js';
 import { COURTS } from './data.js';
@@ -50,18 +50,49 @@ function net(g) {
   for (const s of [-1, 1]) { const p = new T.Mesh(new T.CylinderGeometry(.045, .05, 1.12, 12), mat('#20332c', .4, { metalness: .4 })); p.position.set(s * X, .56, 0); p.castShadow = true; g.add(p); }
 }
 
-// Animated crowd (two instanced draws). `cheer` uniform makes it jump.
-const CH = { cheer: { value: 0 }, time: { value: 0 } };
-function crowd(g, seats, dim) {
-  if (!seats.length) return;
-  const hook = m => { m.onBeforeCompile = s => { s.uniforms.uC = CH.cheer; s.uniforms.uT = CH.time; s.vertexShader = 'uniform float uC,uT;\n' + s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
-    float sd = instanceMatrix[3][0]*1.7 + instanceMatrix[3][2]*2.3 + instanceMatrix[3][1];
-    transformed.y += abs(sin(uT*(7.+fract(sd)*4.)+sd*9.))*.13*uC + sin(uT*1.3+sd*5.)*.008; transformed.x += sin(uT*.8+sd*3.)*.012;`); }; return m; };
-  const body = new T.InstancedMesh(new T.CapsuleGeometry(.19, .34, 1, 5), hook(mat('#fff', .95)), seats.length), head = new T.InstancedMesh(new T.SphereGeometry(.115, 6, 4), hook(mat('#fff', .8)), seats.length);
-  const M = new T.Matrix4(), c = new T.Color(), pal = ['#c9d3dc', '#e9e4d8', '#33475b', '#8a2f36', '#2f6d8a', '#d9a441', '#4d5a46', '#f3f3f0', '#1f2530', '#b86b4b', '#7b8aa0', '#e4c7c0'], sk = ['#e9b997', '#d49a72', '#a86f4a', '#6f4531', '#f0c8aa'];
-  seats.forEach((s, i) => { M.makeTranslation(s[0] + rr(-.07, .07), s[1] + .42, s[2]); body.setMatrixAt(i, M); body.setColorAt(i, c.set(pal[Math.floor(rnd() * pal.length)]).multiplyScalar(rr(.6, .95) * dim));
-    M.makeTranslation(s[0] + rr(-.07, .07), s[1] + .93, s[2]); head.setMatrixAt(i, M); head.setColorAt(i, c.set(sk[Math.floor(rnd() * sk.length)]).multiplyScalar(dim)); });
-  g.add(body, head);
+// Spectators: photographs of twelve people (assets/crowd.webp, made by tools/crowd.mjs) on one instanced quad each.
+// The shader picks the view for the camera angle and the pose: eyes on the ball, clapping, on their feet.
+const CH = { cheer: { value: 0 }, time: { value: 0 }, ball: { value: new T.Vector3() } };
+let people = null; export const loadCrowd = async () => { people = await new T.TextureLoader().loadAsync('assets/crowd.webp'); people.colorSpace = T.SRGBColorSpace; people.anisotropy = 4; };
+const CROWD_VS = `attribute vec3 iP; attribute vec4 iA; attribute vec3 iC; attribute vec2 iF; uniform float uC,uT; uniform vec3 uB; varying vec2 vU; varying vec3 vC; varying float vH;
+#include <common>
+#include <fog_pars_vertex>
+void main(){
+  float sd = iA.y, s2 = fract(sd * 57.31), s3 = fract(sd * 91.7); vec2 F = iF, R = vec2(-F.y, F.x), D = normalize(cameraPosition.xz - iP.xz), b = uB.xz - iP.xz;
+  float an = atan(dot(D, R), dot(D, F)), mir = an < 0. ? -1. : 1., v = floor(clamp(abs(an) / .39 + .35 + s2 * .3, 0., 3.));
+  float ba = atan(dot(b, R), dot(b, F)) + (s3 - .5) * .24, pose = ba < -.3 ? 0. : ba > .3 ? 2. : 1.; if (mir < 0.) pose = 2. - pose;
+  float up = 0., cl = step(.13 + sd * .34, uC) * iA.w;
+  if (cl > .5) pose = 3. + step(.45, fract(uT * (3.1 + s2 * 1.5) + s3));
+  if (iA.w > .5 && uC > .5 + s2 * .75) { pose = 5.; up = abs(sin(uT * (5. + s3 * 3.) + sd * 9.)) * .07 * uC; }
+  float z = pose > 4.5 ? 1.5 : 1.; vec2 rt = vec2(D.y, -D.x);
+  vec3 p = iP; p.xz += rt * position.x * 1.12 * z * iA.z; p.y += (position.y * 1.44 - .02) * z * iA.z + up + sin(uT * 1.3 + sd * 40.) * .004 * position.y;
+  float n = iA.x * 24. + pose * 4. + v; vec2 q = vec2(mir * position.x + .5, position.y); q = mix(vec2(.006), vec2(.994), q);
+  vU = vec2((mod(n, 18.) + q.x) / 18., 1. - (floor(n / 18.) + 1. - q.y) / 16.); vC = iC; vH = position.y * z;
+  vec4 mvPosition = viewMatrix * vec4(p, 1.); gl_Position = projectionMatrix * mvPosition;
+  #include <fog_vertex>
+}`, CROWD_FS = `uniform sampler2D map; uniform vec3 uL; varying vec2 vU; varying vec3 vC; varying float vH;
+#include <common>
+#include <fog_pars_fragment>
+void main(){
+  vec4 t = texture2D(map, vU); if (t.a < .36) discard;
+  // Soft outlines have a shirt's alpha too: a pixel touching a fully opaque one is not shirt.
+  vec2 e = max(fwidth(vU), vec2(1. / 2016., 1. / 2304.)); float hi = max(t.a, max(texture2D(map, vU - vec2(0., e.y)).a, max(texture2D(map, vU + vec2(e.x, 0.)).a, texture2D(map, vU - vec2(e.x, 0.)).a)));
+  float shirt = 1. - smoothstep(.68, .92, hi); vec3 k = mix(t.rgb, t.rgb * vC * 1.35, shirt);
+  gl_FragColor = vec4(k * uL * mix(.55, 1., smoothstep(0., .5, vH)), 1.);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+  #include <fog_fragment>
+}`;
+function crowd(g, seats, light) {
+  const n = seats.length; if (!n) return;
+  const G = new T.InstancedBufferGeometry(), P = new Float32Array(n * 3), A = new Float32Array(n * 4), C = new Float32Array(n * 3), F = new Float32Array(n * 2), c = new T.Color();
+  G.setAttribute('position', new T.Float32BufferAttribute([-.5, 0, 0, .5, 0, 0, .5, 1, 0, -.5, 1, 0], 3)); G.setIndex([0, 1, 2, 0, 2, 3]); G.instanceCount = n;
+  const pal = ['#c9d3dc', '#e9e4d8', '#33475b', '#8a2f36', '#2f6d8a', '#d9a441', '#4d5a46', '#f3f3f0', '#2a303c', '#b86b4b', '#7b8aa0', '#e4c7c0', '#ffffff', '#94b3c9', '#5a3f5e']; let last = -1;
+  seats.forEach((s, i) => { const [x, y, z, fx, fz, o] = s; let who = o ? o.who : last; while (!o && who === last) who = rnd() < .07 ? 10 + (rnd() * 2 | 0) : rnd() * 10 | 0; last = who; const j = o ? 0 : rr(-.06, .06);
+    P.set([x - fz * j - fx * .06, y, z + fx * j - fz * .06], i * 3); A.set([who, rnd(), o ? 1 : rr(.95, 1.04), o ? 0 : 1], i * 4); F.set([fx, fz], i * 2); c.set(o ? o.col : pal[rnd() * pal.length | 0]).multiplyScalar(o ? 1 : rr(.7, 1)); C.set([c.r, c.g, c.b], i * 3); });
+  for (const [k, a, d] of [['iP', P, 3], ['iA', A, 4], ['iC', C, 3], ['iF', F, 2]]) G.setAttribute(k, new T.InstancedBufferAttribute(a, d));
+  const u = T.UniformsUtils.merge([T.UniformsLib.fog, { uL: { value: new T.Color(light) } }]); Object.assign(u, { map: { value: people }, uC: CH.cheer, uT: CH.time, uB: CH.ball });
+  const m = new T.Mesh(G, new T.ShaderMaterial({ uniforms: u, vertexShader: CROWD_VS, fragmentShader: CROWD_FS, fog: true, side: T.DoubleSide })); m.frustumCulled = false; g.add(m);
 }
 // A straight stand facing the court. dir: 'x+','x-','z+','z-' = the side it stands on.
 function stand(g, dir, dist, len, rows, o = {}) {
@@ -71,7 +102,7 @@ function stand(g, dir, dist, len, rows, o = {}) {
   for (let i = 0; i < rows; i++) {
     const d = dist + i * .85 + (o.gap && i >= o.gap ? 1.6 : 0), y = R0 + i * .45 + (o.gap && i >= o.gap ? 1.8 : 0), w = len + i * (o.flare ?? 1.1);
     put(st, i, 0, y / 2, d, w, y, .85); put(sm, i, 0, y + .28, d + .34, w, ax === 'x' ? 1 : 1, ax === 'x' ? 1 : 1);
-    for (let a = -w / 2 + .4; a < w / 2 - .3; a += .56) { const aisle = Math.abs(((a + 100) % 9) - 4.5) < .55; if (!aisle && rnd() < (o.fill ?? .9)) seats.push(ax === 'x' ? [s * d, y, a] : [a, y, s * d]); }
+    for (let a = -w / 2 + .4; a < w / 2 - .3; a += .56) { const aisle = Math.abs(((a + 100) % 9) - 4.5) < .55; if (!aisle && rnd() < (o.fill ?? .9)) seats.push(ax === 'x' ? [s * d, y, a, -s, 0] : [a, y, s * d, 0, -s]); }
   }
   st.receiveShadow = true; g.add(st, sm);
   return seats;
@@ -103,7 +134,6 @@ const box = (g, w, h, d, x, y, z, m, sh = true) => { const o = new T.Mesh(new T.
 function furniture(g) {
   const w = mat('#f0ede4', .6), gr = mat('#1f4a3c', .6), s = 7.2;
   for (const [x, z] of [[-.3, -.35], [.3, -.35], [-.3, .35], [.3, .35]]) box(g, .05, 1.9, .05, s + x, .95, z, w); box(g, .75, .06, .8, s, 1.9, 0, w); box(g, .1, .7, .7, s + .34, 2.25, 0, gr);
-  const um = new T.Group(); um.position.set(s, 1.95, 0); g.add(um); const b = new T.Mesh(new T.CapsuleGeometry(.19, .4, 3, 8), mat('#22314d')), h = new T.Mesh(new T.SphereGeometry(.12, 12, 10), mat('#d9a27c')); b.position.y = .35; h.position.y = .85; um.add(b, h);
   for (const z of [-3.4, 3.4]) { box(g, .55, .08, 1.9, s + .2, .45, z, w); box(g, .06, .5, 1.9, s + .45, .75, z, w); box(g, .4, .3, .7, s + .2, .15, z, mat('#c4482f')); }
 }
 function sky(scene, top, mid, low, sunDir) {
@@ -168,9 +198,10 @@ export function buildVenue(renderer, id, q) {
     const lm = new T.MeshBasicMaterial({ color: new T.Color(2.4, 2.4, 2.3) }); box(g, 42, .3, 60, 0, 14.6, 0, mat('#39424f', .9), false);
     for (let i = -4; i <= 4; i++) { const a = new T.Mesh(new T.TorusGeometry(24, .35, 6, 24, 1.86), wood); a.rotation.z = Math.PI / 2 - .93; a.position.set(0, -10.2, i * 6.4); g.add(a); for (const s of [-1, 0, 1]) box(g, 4.2, .12, .5, s * 8.5, 12.4, i * 6.4 + 3.2, lm, false); }
   }
-  crowd(g, seats, night ? .5 : .85);
+  const people = seats.length; seats.push([7.32, 1.5, 0, -1, 0, { who: 6, col: '#22314d' }]); // the umpire, on the high chair
+  crowd(g, seats, night ? '#8f98ac' : c.decor === 'hall' ? '#c9ccd0' : gold ? '#ffe9cf' : '#f4f4f0');
   if (!night) scene.fog = new T.Fog(gold ? '#e6cba5' : '#c3d6e2', 55, 190);
-  return { scene, court: c, sun, indoor: c.decor === 'hall', people: seats.length,
-    tick(t, cheer) { CH.time.value = t; CH.cheer.value += (cheer - CH.cheer.value) * .06; },
+  return { scene, court: c, sun, indoor: c.decor === 'hall', people,
+    tick(t, cheer, ball) { if (ball) CH.ball.value.lerp(ball, .16); CH.time.value = t; CH.cheer.value += (cheer - CH.cheer.value) * .06; },
     dispose() { scene.traverse(o => { o.geometry?.dispose(); if (o.dispose && o.isInstancedMesh) o.dispose(); for (const m of [].concat(o.material || [])) { m.map?.dispose(); m.bumpMap?.dispose(); m.dispose(); } }); scene.environment?.dispose(); sun.shadow.map?.dispose(); } };
 }

@@ -46,5 +46,7 @@ Dans un navigateur : `python3 -m http.server` dans ce dossier, puis `http://loca
 - `node tools/menus.mjs <dossier>` : vérifie que les menus tiennent sur les écrans de téléphone.
 - `node tools/swing.mjs <dossier> [joueur]` : mesure chaque coup (précision du contact, enchaînement hanches, épaules, raquette, fluidité).
 - `node tools/faces.mjs <dossier>` : planche des expressions du visage.
+- Public : `python tools/bodies/build.py <clone de makehuman> --crowd` construit les douze spectateurs, `node tools/crowd.mjs <dossier>` les photographie, `python tools/bodies/atlas.py <dossier>` assemble `assets/crowd.webp`.
+- `node tools/stands.mjs <dossier>` : photos des tribunes sur chaque court.
 - `node tools/gait.mjs <dossier>` : vérifie la démarche (jambes sans à-coups ni croisement, pieds au sol).
 - `vendor/three.module.min.js` : three.js r170 (licence MIT).
