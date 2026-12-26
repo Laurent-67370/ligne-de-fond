@@ -50,12 +50,15 @@ function drawSnap(s, dt) {
 }
 
 // ================================================================= cameras
-const CAMS = [{ n: 'Télévision' }, { n: 'Derrière le joueur' }, { n: 'Au ras du court' }, { n: 'Épaule' }, { n: 'Vue haute' }];
+const CAMS = [{ n: 'Rapprochée' }, { n: 'Derrière le joueur' }, { n: 'Au ras du court' }, { n: 'Épaule' }, { n: 'Vue haute' }, { n: 'Télévision' }];
 const RCAMS = [{ n: 'Bord du filet' }, { n: 'Suivi de balle' }, { n: 'Fond opposé' }, { n: 'Joueur' }, { n: 'Adversaire' }];
 const cp = new T.Vector3(0, 9, 24), ct = new T.Vector3(), wp = new T.Vector3(), wt = new T.Vector3(); let shake = 0, orbit = 0, shiftX = 0;
 function aimCam(kind, s, dt, snap) {
   const p = s.p[0], b = s.b, asp = cam.aspect; let fov = 36, k = 5; const wide = clamp(1.95 / asp, 1, 2);
-  if (kind === 0) { wp.set(p.x * .10, 8.6, 25.2); wt.set(p.x * .16, 0, 1.7); fov = 36; }
+  if (kind === 0) { // close: follows the player, and opens just enough to hold both of them, head to foot
+    const f = s.p[1], cz = clamp(p.z + 12.5, 16, 27), H = 4.9, lo = Math.atan(H / (cz - p.z)), hi = Math.atan((H - 2) / (cz - Math.min(f.z, -9))), top = hi - .075, bot = lo + .06, mid = (top + bot) / 2, x = p.x * .6 + f.x * .06;
+    wp.set(x, H, cz); wt.set(p.x * .34 + f.x * .16, H - Math.tan(mid) * 20, cz - 20); fov = (bot - top) * 180 / Math.PI; k = 4;
+  } else if (kind === 5) { wp.set(p.x * .10, 8.6, 25.2); wt.set(p.x * .16, 0, 1.7); fov = 36; }
   else if (kind === 1) { wp.set(p.x * .82, 3.3, p.z + 6.0); wt.set(p.x * .45, .55, -5); fov = 47; }
   else if (kind === 2) { wp.set(p.x * .55, 1.75, Math.max(p.z + 5.2, 16.4)); wt.set(p.x * .35, 1.05, -4); fov = 43; }
   else if (kind === 3) { wp.set(p.x + .75, 2.15, p.z + 3.0); wt.set(p.x * .5 + b[0] * .1, .95, -7); fov = 58; k = 8; }
@@ -70,7 +73,8 @@ function aimCam(kind, s, dt, snap) {
   cam.lookAt(ct);
   const st = kind > 20 && $('.stage')?.getBoundingClientRect(), off = st ? .5 - (st.left + st.width / 2) / innerWidth : 0; shiftX = snap ? off : mix(shiftX, off, e);
   if (kind > 20) cam.setViewOffset(innerWidth, innerHeight, shiftX * innerWidth, 0, innerWidth, innerHeight); else if (cam.view?.enabled) { cam.clearViewOffset(); shiftX = 0; }
-  const f = kind < 20 ? Math.min(75, fov * Math.sqrt(wide)) : fov; if (Math.abs(cam.fov - f) > .01) { cam.fov = snap ? f : mix(cam.fov, f, e); cam.updateProjectionMatrix(); }
+  // Behind the court there are stands and trees: whatever stands between the camera and the back of the court is not drawn.
+  const nr = kind < 6 ? Math.max(.05, cp.z - 17.6) : .05, f = kind < 20 ? Math.min(75, fov * Math.sqrt(wide)) : fov; if (Math.abs(cam.fov - f) > .01 || Math.abs(cam.near - nr) > .01) { cam.near = nr; cam.fov = snap ? f : mix(cam.fov, f, e); cam.updateProjectionMatrix(); }
 }
 
 // ================================================================= match shell
@@ -150,7 +154,7 @@ function openReplay(slow) {
 }
 const rpCams = () => [...RCAMS, ...CAMS];
 function rpUI() { const E = $('#replay'); if (!rp || ccView) return; E.querySelector('.tag').textContent = 'Replay · ' + rpCams()[rp.cam].n; E.querySelector('[data-rp=play]').textContent = rp.on ? 'Pause' : 'Lecture'; E.querySelector('[data-rp=slow]').style.background = rp.slow ? 'var(--clay)' : ''; }
-function rpDo(a) { if (!rp) return; if (a === 'quit') return closeReplay(); if (ccView) return; if (a === 'play') { if (rp.t >= rp.t1 - .02) { rp.t = rp.t0; rp.snap = true; } rp.on = !rp.on; } if (a === 'slow') rp.slow = !rp.slow; if (a === 'cam' || a === 'camb') { rp.cam = (rp.cam + (a === 'cam' ? 1 : 9)) % 10; camSnap = true; } rpUI(); }
+function rpDo(a) { if (!rp) return; if (a === 'quit') return closeReplay(); if (ccView) return; if (a === 'play') { if (rp.t >= rp.t1 - .02) { rp.t = rp.t0; rp.snap = true; } rp.on = !rp.on; } if (a === 'slow') rp.slow = !rp.slow; if (a === 'cam' || a === 'camb') { rp.cam = (rp.cam + (a === 'cam' ? 1 : rpCams().length - 1)) % rpCams().length; camSnap = true; } rpUI(); }
 function closeReplay() { mode = 'play'; rp = ccView = null; $('#replay').hidden = true; $('#hud').hidden = false; camSnap = true; tpts = []; markM.visible = false; pauseAfter = Math.max(pauseAfter, 0) > 0 ? .5 : .1; M.phaseT = 0; }
 function openClose() {
   if (!human() || M.phase !== 'over' || !M.end.close) return; const k = M.mark; mode = 'replay'; ccView = k; rp = { t: k.frame - .55, t0: k.frame - .55, t1: k.frame + .22, on: true, hold: 0, snap: true }; tpts = []; camSnap = true;
@@ -161,7 +165,7 @@ function tickReplay(dt) {
     const k = ccView, near = rp.t > k.frame - .16; if (rp.t < rp.t1) rp.t += dt * (near ? .12 : .5); else { rp.hold += dt; if (rp.hold > 2.2) return closeReplay(); }
     if (rp.t > k.frame + .03 && !rp.shown) { rp.shown = true; const mm = Math.max(1, Math.round(Math.abs(k.m) * 1000)); $('#replay').insertAdjacentHTML('beforeend', `<div class="verdict ${k.ok ? 'in' : 'out'}">${k.ok ? 'BONNE' : 'FAUTE'}<small>${k.ok ? 'Touche la ligne de' : 'Dehors de'} ${mm} mm</small></div>`); k.ok ? snd.applause(.6) : snd.ooh(); }
     const s = lerpSnap(Math.min(rp.t, rp.t1)); drawSnap(s, rp.snap ? 1 : dt); rp.snap = false; markM.visible = rp.t > k.frame;
-    const z = clamp((rp.t - k.frame + .4) / .4, 0, 1), h = mix(3.2, .62, z * z * (3 - 2 * z)), sg = Math.sign(k.z) || 1; cam.position.set(k.x + h * .25, h, k.z + sg * h * .75); cam.lookAt(k.x, 0, k.z); cam.fov = 46; cam.updateProjectionMatrix(); cp.copy(cam.position); ct.set(k.x, 0, k.z); return;
+    const z = clamp((rp.t - k.frame + .4) / .4, 0, 1), h = mix(3.2, .62, z * z * (3 - 2 * z)), sg = Math.sign(k.z) || 1; cam.position.set(k.x + h * .25, h, k.z + sg * h * .75); cam.lookAt(k.x, 0, k.z); cam.fov = 46; cam.near = .05; cam.updateProjectionMatrix(); cp.copy(cam.position); ct.set(k.x, 0, k.z); return;
   }
   if (rp.on) { rp.t += dt * (rp.slow ? .25 : 1); if (rp.t >= rp.t1) { rp.t = rp.t1; rp.on = false; rpUI(); } } if (inp.rt > .1 || inp.lt > .1) { rp.on = false; rp.t = clamp(rp.t + (inp.rt - inp.lt) * dt * 2, rp.t0, rp.t1); }
   const i = $('#replay input'); if (document.activeElement !== i || rp.on) i.value = (rp.t - rp.t0) / (rp.t1 - rp.t0) * 1000; const s = lerpSnap(rp.t); drawSnap(s, rp.snap ? 1 : dt); rp.snap = false; aimCam(rp.cam < 5 ? 10 + rp.cam : rp.cam - 5, s, dt, camSnap); camSnap = false;
@@ -212,7 +216,7 @@ function tickShow(s, dt) {
   if (!sv || t > 0) { s.b = [q.x + g * L[0], Math.max(.05, L[1]), q.z + g * L[2]]; ballM.visible = u < .55; trail.visible = u > 0 && u < .5; }
 }
 const STEP = { me: 8, op: 8, court: 5, fmt: 4, lvl: 4 };
-const OPT = { speed: ['Vitesse', ['Lente', 'Normale', 'Réelle']], timing: ['Frappe', ['Simple', 'Au timing'], ['Maintenez, le coup part au bon moment', 'Relâchez quand la balle arrive']], assist: ['Placement', ['Manuel', 'Assisté'], ['Vous courez vers la balle', 'Le joueur court si le stick est au repos']], mark: ['Repère de rebond', ['Non', 'Oui']], autoCC: ['Close Call auto', ['Non', 'Oui']], q: ['Graphismes', ['Fluide', 'Équilibré', 'Élevé']], cam: ['Caméra', ['Télé', 'Dos', 'Ras', 'Épaule', 'Haute']], fx: ['Effets', ['Coupés', 'Bas', 'Forts']], crowd: ['Public', ['Coupé', 'Bas', 'Fort']], vib: ['Vibrations', ['Non', 'Oui']] };
+const OPT = { speed: ['Vitesse', ['Lente', 'Normale', 'Réelle']], timing: ['Frappe', ['Simple', 'Au timing'], ['Maintenez, le coup part au bon moment', 'Relâchez quand la balle arrive']], assist: ['Placement', ['Manuel', 'Assisté'], ['Vous courez vers la balle', 'Le joueur court si le stick est au repos']], mark: ['Repère de rebond', ['Non', 'Oui']], autoCC: ['Close Call auto', ['Non', 'Oui']], q: ['Graphismes', ['Fluide', 'Équilibré', 'Élevé']], cam: ['Caméra', ['Près', 'Dos', 'Ras', 'Épaule', 'Haut', 'TV']], fx: ['Effets', ['Coupés', 'Bas', 'Forts']], crowd: ['Public', ['Coupé', 'Bas', 'Fort']], vib: ['Vibrations', ['Non', 'Oui']] };
 const optRow = k => { const [n, v, h] = OPT[k]; return seg(k, n, v, cfg[k], h?.[cfg[k]]); }, group = (t, ks) => `<section><h3>${t}</h3>${ks.map(optRow).join('')}</section>`;
 const optBody = () => `<div class="cols">${group('Jeu', ['speed', 'timing', 'assist', 'mark', 'autoCC'])}${group('Image et son', ['q', 'cam', 'fx', 'crowd', 'vib'])}</div>`;
 // Options and controls open as tabs from the menus, and over the match from the pause.
@@ -352,7 +356,7 @@ handlers.ui = (k, pad, stick) => {
   if (mode === 'replay') { const m = { ok: 'play', back: 'quit', replay: 'quit', slow: 'quit', rb: 'slow', up: 'camb', down: 'cam', left: 'camb', right: 'cam' }[k]; if (ccView) { if (rp.shown || k === 'back') closeReplay(); } else if (m && !stick) rpDo(m); return true; }
   if (scr) { if (k === 'back') { back?.(); return true; } if (['up', 'down', 'left', 'right', 'ok'].includes(k)) return nav(k); if ((k === 'lb' || k === 'rb') && $('.rail')) { const i = TABS.findIndex(t => t[0] === tab), n = TABS.length; snd.ui(true); GO[TABS[(i + (k === 'rb' ? 1 : n - 1)) % n][0]](); } if (k === 'pause' && scr === 'pause') resume(); return true; }
   if (mode !== 'play') return false; if (k === 'pause' || k === 'back' && !pad) { pause(); return true; } if (stick || !pad && ['up', 'down', 'left', 'right'].includes(k)) return false;
-  if (k === 'cam' || k === 'right') { ACT.cam(); return true; } if (k === 'left') { cfg.cam = (cfg.cam + 3) % 5; ACT.cam(); return true; }
+  if (k === 'cam' || k === 'right') { ACT.cam(); return true; } if (k === 'left') { cfg.cam = (cfg.cam + CAMS.length - 2) % CAMS.length; ACT.cam(); return true; }
   if (M.phase === 'over') { if (k === 'replay') { openReplay(false); return true; } if (k === 'slow') { openReplay(true); return true; } if (k === 'close' || k === 'down') { openClose(); return true; } if (k === 'ok') { pauseAfter = 0; return true; } }
   return false;
 };
@@ -391,4 +395,4 @@ function tick(dt) {
   cheer *= Math.exp(-dt * .55); venue?.tick(time, mode === 'play' || mode === 'replay' ? cheer : mode === 'results' ? .8 : Math.max(.1, cheer), ballM.position); if (!window.__skipDraw) gl.render(venue.scene, cam);
 }
 bindTouch(document); resize(); setVenue(COURTS[0].id); home(); applyVol(); requestAnimationFrame(frame);
-window.__game = { duoTest: n => { duo = n.slice(4); duel = null; foe = { v: PROTO, n: 'Maximilienne', p: 4, rd: true, id: 0 }; typed = '482'; duoErr = duo ? '' : ERR.noway; room = duo === 'host' || duo === 'lobby' ? { code: '482913', state: duo === 'host' ? 'open' : 'linked', host: true, linked: duo === 'lobby', close() { }, send() { } } : null; if (cfg.me === 4) cfg.me = 0; duoScreen(); }, results, get net() { return { room, foe, duel, duo, rtt }; }, get tab() { return tab; }, get shown() { return demoS; }, get M() { return M; }, get mode() { return mode; }, get men() { return men; }, cfg, tick, play, setup, view: (p, t, f, k = 0) => { for (let i = 0; i < 60; i++) venue.tick(time, k, ballM.position); if (cam.view?.enabled) cam.clearViewOffset(); cam.position.set(...p); cam.fov = f; cam.updateProjectionMatrix(); cam.lookAt(...t); gl.render(venue.scene, cam); }, info: () => gl.info.render, home, openReplay, openClose, side: (k = 1) => { const x = men[0].root.position.x; cam.position.set(x + 1.1 * k, 1.3, 8.2); cam.lookAt(x, .95, 12.4); cam.fov = 44; cam.updateProjectionMatrix(); gl.render(venue.scene, cam); }, info: () => gl.info.render, setCam: k => { cfg.cam = k; camSnap = true; }, PLAYERS };
+window.__game = { project: (x, y, z) => { const v = new T.Vector3(x, y, z).project(cam); return [(v.x + 1) / 2 * innerWidth, (1 - v.y) / 2 * innerHeight]; }, duoTest: n => { duo = n.slice(4); duel = null; foe = { v: PROTO, n: 'Maximilienne', p: 4, rd: true, id: 0 }; typed = '482'; duoErr = duo ? '' : ERR.noway; room = duo === 'host' || duo === 'lobby' ? { code: '482913', state: duo === 'host' ? 'open' : 'linked', host: true, linked: duo === 'lobby', close() { }, send() { } } : null; if (cfg.me === 4) cfg.me = 0; duoScreen(); }, results, get net() { return { room, foe, duel, duo, rtt }; }, get tab() { return tab; }, get shown() { return demoS; }, get M() { return M; }, get mode() { return mode; }, get men() { return men; }, cfg, tick, play, setup, view: (p, t, f, k = 0) => { for (let i = 0; i < 60; i++) venue.tick(time, k, ballM.position); if (cam.view?.enabled) cam.clearViewOffset(); cam.position.set(...p); cam.fov = f; cam.near = .05; cam.updateProjectionMatrix(); cam.lookAt(...t); gl.render(venue.scene, cam); }, info: () => gl.info.render, home, openReplay, openClose, side: (k = 1) => { const x = men[0].root.position.x; cam.position.set(x + 1.1 * k, 1.3, 8.2); cam.lookAt(x, .95, 12.4); cam.fov = 44; cam.updateProjectionMatrix(); gl.render(venue.scene, cam); }, info: () => gl.info.render, setCam: k => { cfg.cam = k; camSnap = true; }, PLAYERS };
