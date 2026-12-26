@@ -6,7 +6,7 @@ const keys = new Set(), touch = { x: 0, y: 0, on: false, run: false };
 const STROKE = { KeyJ: 'top', KeyK: 'flat', KeyL: 'slice', KeyI: 'lob', KeyU: 'drop', Space: 'top' };
 const UIK = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', Enter: 'ok', Escape: 'back', KeyC: 'cam', KeyP: 'pause', KeyR: 'replay', KeyV: 'close' };
 addEventListener('keydown', e => {
-  if (e.repeat) return; keys.add(e.code); if (UIK[e.code] && H.ui(UIK[e.code])) e.preventDefault();
+  if (e.repeat || e.target.tagName === 'INPUT' && e.code !== 'Escape') return; keys.add(e.code); if (UIK[e.code] && H.ui(UIK[e.code])) e.preventDefault();
   if (STROKE[e.code]) { e.preventDefault(); H.press(STROKE[e.code]); }
 });
 addEventListener('keyup', e => { keys.delete(e.code); if (STROKE[e.code]) H.release(null); });

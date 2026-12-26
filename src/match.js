@@ -8,18 +8,19 @@ const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 const rpm = n => n * 2 * Math.PI / 60;
 
 export class Match {
-  /** o: { players:[data,data], human:[bool,bool], level, court, format, practice, assist, timing, rnd, on } */
+  /** o: { players:[data,data], human:[bool,bool], level, court, format, practice, assist, timing, rnd, on, net, first }
+   *  net(kind, data): this is one half of a match between two phones, see duel.js. Player 1 is then the far one. */
   constructor(o) {
     this.o = { assist: true, timing: false, ...o };
     this.rnd = o.rnd || Math.random;
     this.surf = SURFACES[o.court.surf];
     this.level = o.level;
     this.on = o.on || (() => {});
-    this.score = new Score(o.format, o.practice ? 1 : this.rnd() < .5 ? 0 : 1);
+    this.score = new Score(o.format, o.net ? o.first : o.practice ? 1 : this.rnd() < .5 ? 0 : 1);
     this.ball = newBall(); this.t = 0; this.path = []; this.pathT = 0;
     this.p = [0, 1].map(i => this.#newPlayer(i));
     this.stats = [0, 1].map(() => ({ aces: 0, df: 0, winners: 0, errors: 0, points: 0, top: 0, first: 0, serves: 0 }));
-    this.longest = 0; this.count = 0;
+    this.longest = 0; this.count = 0; this.net = o.net || null; this.fix = [0, 0, 0]; this.farAge = 0;
     this.#setupPoint();
   }
   #newPlayer(i) {
@@ -128,7 +129,37 @@ export class Match {
     p.arm = null; p.plan = null; if (p.swing) p.swing.done = true;
     const o = this.p[1 - p.i]; o.plan = null; o.leave = p.leave = false; o.planT = this.t + (o.ai ? (.1 + this.level.react) * (.8 + this.rnd() * .5) : .2); o.split = this.t;
     if (o.ai) o.arm = null;
+    if (this.net) this.#sent(p, type, kind, b.speed);
     this.on('hit', { who: p.i, type, kind, speed: b.speed * 3.6, power: b.speed / 45 });
+  }
+
+  // ---------------------------------------------------------------- the far player (network)
+  // Whoever the ball flies to decides what happens to it: they strike it, or call the bounce.
+  #sent(p, type, kind, speed) {
+    if (p.i) return; const b = this.ball, pl = this.#plan(this.p[1]);
+    this.net('hit', { b: [b.x, b.y, b.z, b.vx, b.vy, b.vz, b.wx, b.wy, b.wz], type, kind, speed });
+    this.age = this.ballAcc = 0; this.meet = pl ? pl.at - this.pathT : this.path.at(-1).t * .8;
+  }
+  // The ball I sent is slowed a little, so that it meets the far racquet when the news of the stroke gets here.
+  #rate() {
+    const s = this.p[1].rs?.s, A = this.age, F = this.farAge, C = s && s.u < 0 ? F - s.u : this.meet;
+    return clamp(C - A > .04 ? (C - A) / Math.max(.03, C - F) : 1 - (A - F) * 3, .5, 1.5);
+  }
+  farPose(q) { const p = this.p[1]; p.rs = q; p.x = q.x; p.z = q.z; p.vx = q.vx; p.vz = q.vz; }
+  farHit(d) {
+    const was = this.snap().b, b = this.ball, me = this.p[0], far = this.p[1]; ['x', 'y', 'z', 'vx', 'vy', 'vz', 'wx', 'wy', 'wz'].forEach((k, i) => { b[k] = d.b[i]; });
+    this.fix = [was[0] - b.x, was[1] - b.y, was[2] - b.z]; if (Math.hypot(...this.fix) > 4) this.fix = [0, 0, 0];
+    if (d.kind === 'serve') { const st = this.stats[1]; st.serves += this.second ? 0 : 1; st.top = Math.max(st.top, d.speed * 3.6); this.phase = 'rally'; }
+    this.isServe = d.kind === 'serve'; this.last = 1; this.bounces = 0; this.rally++; this.cord = false; this.lastKind = d.kind;
+    this.path = predict(b, this.surf); this.pathT = this.t; me.plan = null; me.planT = this.t + .2; me.split = this.t; far.split = -9;
+    this.on('hit', { who: 1, type: d.type, kind: d.kind, speed: d.speed * 3.6, power: d.speed / 45 });
+  }
+  farEnd(d) {
+    this.stats = d.st; this.rally = d.n; if (d.mk) this.mark = { ...d.mk, frame: this.mark?.frame ?? this.t }; this.#end(d.kind, d.w, d.why, true);
+  }
+  #farServe() {
+    const p = this.p[1], t = p.rs?.toss ?? -1; if (t < 0) return this.#holdBall(p);
+    this.ball.x = p.x + .22 * p.side; this.ball.z = p.z - .4 * p.side; this.ball.y = 1.2 + 1.98 * Math.sin(Math.min(t / .98, 1) * 2.27);
   }
   // Index of the first future sample where the ball gets to the player's hitting plane.
   #contact(p) {
@@ -170,7 +201,8 @@ export class Match {
 
   #tickPlayer(p) {
     const inc = this.#incoming(p), feeder = this.o.practice && p.i === 1;
-    if (feeder) { p.vx = p.vz = 0; return; }
+    if (feeder || this.net && p.i === 1) {
+      if (this.net) return; p.vx = p.vz = 0; return; }
     if (inc && !p.plan && this.t >= p.planT) p.plan = this.#plan(p);
     if (inc && p.ai && !p.arm && !p.swing && p.plan && !p.leave) this.#aiArm(p);
     // --- where to go
@@ -295,6 +327,7 @@ export class Match {
     if (this.bounces === 1) {
       const ok = this.isIn(b.x, b.z, oside), m = b.z * oside > 0 ? this.margin(b.x, b.z) : -9;
       this.mark = { x: b.x, z: b.z, ok, m, frame: this.t };
+      if (this.net && !h) return;                              // the far player makes the call
       if (ok) { if (this.isServe && this.cord) { this.#end('let'); } else if (this.isServe && !this.second) this.stats[h].first++; return; }
       if (this.isServe) {
         if (!this.second) return this.#end('fault');
@@ -303,12 +336,14 @@ export class Match {
       this.stats[h].errors++;
       return this.#end('point', o, b.z * oside > 0 ? 'Faute' : 'Filet');
     }
+    if (this.net && !h) return;
     const ace = this.isServe && this.rally === 1;
     ace ? this.stats[h].aces++ : this.stats[h].winners++;
     this.#end('point', h, ace ? 'Ace !' : 'Point gagnant');
   }
-  #end(kind, w, why) {
+  #end(kind, w, why, far = false) {
     if (this.phase === 'over') return;
+    if (this.net && !far) this.net('end', { kind, w: w === undefined ? null : 1 - w, why, n: this.rally, mk: this.mark && { x: -this.mark.x, z: -this.mark.z, ok: this.mark.ok, m: this.mark.m }, st: [{ ...this.stats[1] }, { ...this.stats[0] }] });
     this.phase = 'over'; this.phaseT = 0; this.end = { kind, w, why };
     for (const p of this.p) if (!p.swing) p.arm = null;
     if (kind === 'point') {
@@ -336,22 +371,28 @@ export class Match {
   step() {
     this.t += DT; this.phaseT += DT;
     if (this.phase === 'serve') {
+      if (this.net && this.score.server === 1) { this.#farServe(); return this.#tickPlayer(this.p[0]); }
       this.#tickServe();
       if (this.phase === 'serve') { const rc = this.p[1 - this.score.server]; this.#tickPlayer(rc); const sv = this.p[this.score.server]; if (!this.toss) sv.prep = 0; return; }
     }
     if (this.phase === 'feed') { this.#tickPlayer(this.p[0]); if (this.phaseT > 1.0) this.feed(); return; }
     this.#tickPlayer(this.p[0]); this.#tickPlayer(this.p[1]);
+    if (this.net) { for (let i = 0; i < 3; i++) this.fix[i] *= .92; if (this.last === 0 && this.phase === 'rally') { this.ballAcc += this.#rate(); while (this.ballAcc >= 1) { this.ballAcc--; this.age += DT; this.#tickBall(); } return; } }
+    this.#tickBall();
+  }
+  #tickBall() {
     const b = this.ball, ev = stepBall(b, this.surf);
     if (Math.abs(b.z) > 17.8) { b.z = Math.sign(b.z) * 17.8; b.vz *= -.25; b.vx *= .5; }
     if (Math.abs(b.x) > 9.4) { b.x = Math.sign(b.x) * 9.4; b.vx *= -.25; b.vz *= .5; }
     if (ev === 'bounce') this.#onBounce(); else if (ev) { if (ev === 'cord') this.cord = true; this.on(ev); }
-    if (this.phase === 'rally' && this.t - this.pathT > 8) this.#end('let');
+    if (this.phase === 'rally' && this.t - this.pathT > 8 && !(this.net && this.last === 0)) this.#end('let');
     if (this.phase === 'over' && b.y <= R + .001) { b.vx *= .985; b.vz *= .985; }
   }
 
+  #mood(p) { return this.phase === 'over' && this.end?.kind === 'point' ? (this.end.w === p.i ? 1 : -1) : 0; }
   snap() {
-    const b = this.ball;
-    return { t: this.t, b: [b.x, b.y, b.z], p: this.p.map(p => ({ x: p.x, z: p.z, vx: p.vx, vz: p.vz, ph: p.ph, prep: p.prep, ty: p.arm?.type, mood: this.phase === 'over' && this.end?.kind === 'point' ? (this.end.w === p.i ? 1 : -1) : 0,
+    const b = this.ball, F = this.fix;
+    return { t: this.t, b: [b.x + F[0], b.y + F[1], b.z + F[2]], p: this.p.map(p => p.rs ? { ...p.rs, mood: this.#mood(p) } : ({ x: p.x, z: p.z, vx: p.vx, vz: p.vz, ph: p.ph, prep: p.prep, ty: p.arm?.type, mood: this.#mood(p),
       h: p.plan ? p.plan.over ? 2 : p.plan.h : 1, split: this.t - p.split, toss: this.phase === 'serve' && this.score.server === p.i ? (this.toss ? this.phaseT : -1) : -2,
       s: p.swing ? { k: p.swing.kind, u: this.t - p.swing.tc, x: p.swing.bx, y: p.swing.by, z: p.swing.bz, ty: p.swing.arm?.type, v: !!p.swing.b0, pw: p.swing.arm?.power ?? .7 } : null })) };
   }
