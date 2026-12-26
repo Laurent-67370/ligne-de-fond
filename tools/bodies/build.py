@@ -1,5 +1,6 @@
 """Builds the realistic players of assets/players/ from the MakeHuman base mesh (CC0).
 usage: python tools/bodies/build.py <makehuman clone> [player id...]      needs: numpy scipy pillow trimesh embreex rtree, node
+With --crowd it builds the spectators instead, into tools/bodies/.crowd/, for tools/crowd.mjs.
 Each player: morphed body, posed hands, clothes cut from the body surface, hair, shoes, painted textures."""
 import sys, os, json, subprocess, struct
 import numpy as np, trimesh
@@ -8,7 +9,7 @@ import scipy.sparse.csgraph
 from scipy.ndimage import distance_transform_edt, gaussian_filter, map_coordinates
 from scipy.spatial import cKDTree
 from PIL import Image
-HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.join(HERE, '..', '..'); MH = os.path.join(sys.argv[1], 'makehuman', 'data'); OUT = os.path.join(ROOT, 'assets', 'players'); os.makedirs(OUT, exist_ok=True)
+HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.join(HERE, '..', '..'); MH = os.path.join(sys.argv[1], 'makehuman', 'data'); CROWD = '--crowd' in sys.argv; sys.argv = [a for a in sys.argv if a != '--crowd']; OUT = os.path.join(ROOT, 'tools', 'bodies', '.crowd') if CROWD else os.path.join(ROOT, 'assets', 'players'); os.makedirs(OUT, exist_ok=True)
 PL = json.loads(subprocess.check_output(['node', '--input-type=module', '-e', f"import {{PLAYERS}} from {json.dumps('file://' + os.path.abspath(os.path.join(ROOT, 'src/data.js')))};console.log(JSON.stringify(PLAYERS))"]))
 # Morphology: race mix, muscle and weight (0..1, .5 = average), height, face targets, iris, stubble, hair length
 A = lambda **k: k
@@ -22,6 +23,16 @@ LOOK = {
  'lucio':   A(race=(.5, .5, 0), mus=.74, wei=.40, hgt=.52, iris=(1.2, 1.0, .7), beard=.5, hair=.017, brow=1, face={'head/head-diamond': .35, 'chin/chin-prominent-incr': .3, 'nose/nose-width1-decr': .3}),
  'milosz':  A(race=(1, 0, 0), mus=.84, wei=.46, hgt=.68, iris=(.7, 1.5, 1.5), beard=.4, hair=.015, brow=.9, face={'head/head-rectangular': .5, 'nose/nose-point-up': .2, 'chin/chin-width-incr': .25, 'cheek/*-cheek-bones-incr': .35, 'forehead/forehead-temple-decr': .3}),
 }
+# Spectators: ordinary builds, all ages
+if CROWD:
+    P_ = lambda id, f, skin, hair, bot, **o: dict(id=id, name=id, f=f, skin=skin, hair=hair, top='#d6d6d6', bot=bot, **o)
+    PL = [P_('s0', 0, '#e8b896', '#c9c6c0', '#4a4f5a'), P_('s1', 1, '#efc6a8', '#d8d4cc', '#5b4a45'), P_('s2', 0, '#6b4331', '#15100e', '#2b3547'), P_('s3', 1, '#8a5a40', '#17100d', '#e6e0d2', tail=1),
+          P_('s4', 0, '#e3b48e', '#14110f', '#33363d'), P_('s5', 1, '#ecc3a0', '#1a1412', '#2d3e5c'), P_('s6', 0, '#e6b08a', '#6a4426', '#6a6250'), P_('s7', 1, '#f1c9aa', '#c99a58', '#3a5275', tail=1),
+          P_('s8', 0, '#c08a62', '#8a8782', '#c9bda3', cap='#e9dfc6'), P_('s9', 1, '#eabf9f', '#7a4a2c', '#2a2c33'), P_('s10', 0, '#eebf9e', '#8a5f36', '#3b5a86', cap='#c8452f'), P_('s11', 1, '#d9a27c', '#3a2418', '#7a3a55', tail=1)]
+    L_ = lambda race, wei, hgt=.5, mus=.45, age='young', beard=0, hair=.014, **face: A(race=race, mus=mus, wei=wei, hgt=hgt, age=age, iris=(1, .9, .8), beard=beard, hair=hair, brow=.8, face=face, curl=.35)
+    C_, F_, S_ = (1, 0, 0), (0, 1, 0), (0, 0, 1)
+    LOOK = {'s0': L_(C_, .82, age='old', beard=.2, hair=.010), 's1': L_(C_, .62, age='old', hair=.026), 's2': L_(F_, .5, .6, .6, beard=.4, hair=.007), 's3': L_(F_, .55), 's4': L_(S_, .48, hair=.026), 's5': L_(S_, .4, hair=.024),
+            's6': L_(C_, .78, .6, beard=.9, hair=.024), 's7': L_(C_, .42), 's8': L_((.6, .4, 0), .6, age='old', beard=.5), 's9': L_(C_, .75, hair=.028), 's10': L_(C_, .45, age='child', hair=.02), 's11': L_((.7, .3, 0), .42, age='child')}
 norm = lambda v: v / np.maximum(np.linalg.norm(v, axis=-1, keepdims=True), 1e-9)
 sm = lambda a, b, x: (lambda t: t * t * (3 - 2 * t))(np.clip((x - a) / (b - a), 0, 1))
 mix = lambda a, b, k: a + (b - a) * k
@@ -42,16 +53,16 @@ def target(name):
         if l[0] != '#' and l.strip(): i, *d = l.split(); out[int(i)] = [float(x) for x in d]
     return out
 def morph(d, k):
-    v = V0.copy(); s = 'female' if d['f'] else 'male'
+    v = V0.copy(); s = 'female' if d['f'] else 'male'; age = k.get('age', 'young')
     lv = lambda x: ([('average', 1 - (x - .5) * 2), ('max', (x - .5) * 2)] if x >= .5 else [('min', 1 - x * 2), ('average', x * 2)])
     for r, w in zip(('caucasian', 'african', 'asian'), k['race']):
-        if w: v += w * target(f'macrodetails/{r}-{s}-young')
+        if w: v += w * target(f'macrodetails/{r}-{s}-{age}')
     for m, a in lv(k['mus']):
         for q, b in lv(k['wei']):
             if a * b < 1e-3: continue
-            n = f'{m}muscle-{q}weight'; v += a * b * target(f'macrodetails/universal-{s}-young-{n}'); v += a * b * .55 * target(f'macrodetails/proportions/{s}-young-{n}-idealproportions')
-            h = (k['hgt'] - .5) * 2; v += a * b * abs(h) * .5 * target(f"macrodetails/height/{s}-young-{n}-{'max' if h > 0 else 'min'}height")
-            if d['f']: v += a * b * .6 * target(f'breast/female-young-{n}-mincup-averagefirmness')
+            n = f'{m}muscle-{q}weight'; v += a * b * target(f'macrodetails/universal-{s}-{age}-{n}'); v += a * b * .55 * target(f'macrodetails/proportions/{s}-{age}-{n}-idealproportions')
+            h = (k['hgt'] - .5) * 2; v += a * b * abs(h) * .5 * target(f"macrodetails/height/{s}-{age}-{n}-{'max' if h > 0 else 'min'}height")
+            if d['f']: v += a * b * .6 * target(f'breast/female-{age}-{n}-mincup-averagefirmness')
     for n, a in k['face'].items():
         for q in ('l', 'r') if '*' in n else ('',): v += a * target(n.replace('*', q))
     for n in ('point', 'size'): v += target(f'breast/nipple-{n}-decr')
@@ -165,7 +176,7 @@ def ao(scene, v, n, k=96, far=.35):
 def build(d):
     k = LOOK[d['id']]; f = d['f']; print(d['id'], flush=True)
     v = morph(d, k); gr = {}
-    for side in 'RL': v, *gr[side] = curl(v, side, 1 if side == 'R' else .8)
+    for side in 'RL': v, *gr[side] = curl(v, side, k.get('curl', 1 if side == 'R' else .8))
     # Game space: metres at rig scale, facing -z, feet on the ground
     ex = V0[:NB, 1].argmin(); lo = v[:NB, 1].min(); H = v[:NB, 1].max() - lo; sc = 1.745 / H; SOLE = .02
     mid = joint(v, 'upperleg01.L') / 2 + joint(v, 'upperleg01.R') / 2
