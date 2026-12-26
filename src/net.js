@@ -50,3 +50,27 @@ export class Room {
     if (this.dead) return; if (bye) for (let i = 0; i < 3; i++) this.send({ bye: 1 }); this.dead = true; clearInterval(this.timer); clearTimeout(this.re); const p = this.peer; setTimeout(() => p?.destroy(), bye ? 400 : 0);
   }
 }
+
+// Friends met once can call each other without a code: while the game is open, each phone listens under
+// its own long random name, known only to the friends it has played with.
+export class Bell {
+  /** on(message, reply): somebody rings; state(name): 'away' when the friend being called is not there */
+  constructor(id, on, state) { this.id = id; this.on = on; this.state = state; this.wait = 4000; this.#open(); }
+  async #open() {
+    let Peer; try { Peer = await load(); } catch { return this.#later(); }
+    const p = this.peer = new Peer('ligne-de-fond-u-' + this.id, { debug: 0, ...T().peer });
+    p.on('open', () => { this.wait = 4000; this.#ring(); }); p.on('connection', c => c.on('data', d => this.on(d, r => c.open && c.send(r))));
+    p.on('disconnected', () => { if (p === this.peer && !document.hidden) setTimeout(() => this.wake(), 1500); });
+    p.on('error', e => { if (p !== this.peer) return; if (e.type === 'peer-unavailable') { this.pending = null; if (this.call) this.state('away'); } else if (p.destroyed || !p.open) this.#later(); });
+  }
+  #later() { const p = this.peer; this.peer = null; p?.destroy(); clearTimeout(this.re); this.re = setTimeout(() => this.#open(), this.wait); this.wait = Math.min(60000, this.wait * 2); }
+  wake() { const p = this.peer; if (p && !p.destroyed && p.disconnected) p.reconnect(); }
+  /** Calls a friend again and again until hangUp(). message(): what to send, or null while there is nothing to say yet */
+  ring(u, message) { this.hangUp(); this.call = { u, message }; this.timer = setInterval(() => this.#ring(), 2500); this.#ring(); }
+  #ring() {
+    const k = this.call, p = this.peer, m = k?.message(); if (!m || !p?.open) return; if (k.conn?.open) return k.conn.send(m);
+    if (this.pending && performance.now() - this.pending < 9000) return; this.pending = performance.now();
+    const c = p.connect('ligne-de-fond-u-' + k.u, { reliable: true, serialization: 'json' }); c?.on('open', () => { this.pending = null; if (this.call !== k) return c.close(); k.conn = c; c.send(k.message()); }); c?.on('data', d => this.call === k && this.on(d, () => {}));
+  }
+  hangUp() { const c = this.call?.conn; this.call = this.pending = null; clearInterval(this.timer); if (c?.open) { c.send({ x: 1 }); setTimeout(() => c.close(), 400); } }
+}

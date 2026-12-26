@@ -3,7 +3,7 @@ process.env.KEEP = '1'; process.argv[3] = 'none'; process.argv.length = 4; const
 const fail = (...a) => { bad++; console.log('PROBLÈME', ...a); };
 for (const [w, h] of [[800, 360], [915, 412], [780, 336], [667, 375], [640, 320], [1280, 800]]) {
   await pg.setViewportSize({ width: w, height: h });
-  for (const n of ['home', 'quick', 'duo', 'duo-type', 'duo-host', 'duo-lobby', 'tour', 'draw', 'train', 'help', 'opts', 'pause', 'pause-opts', 'results']) {
+  for (const n of ['home', 'quick', 'duo', 'duo-type', 'duo-host', 'duo-lobby', 'duo-friends', 'duo-invite', 'duo-duels', 'tour', 'draw', 'train', 'help', 'opts', 'pause', 'pause-opts', 'results']) {
     await pg.evaluate(n => { window.__skipDraw = true; localStorage.removeItem('ldf.tour'); const G = __game, go = k => document.querySelector(`#screen [data-go=${k}]`).click();
       if (n.startsWith('duo')) { G.home(); G.duoTest(n); } else if (n.startsWith('pause')) { G.play(); G.tick(1 / 60); document.querySelector('[data-act=pause]').click(); if (n === 'pause-opts') go('opts'); } else if (n === 'results') { G.play(); G.M.score.winner = 0; G.results(); } else { G.home(); if (n === 'draw') { go('tour'); go('start'); } else if (n !== 'home') go(n); } }, n);
     const r = await pg.evaluate(() => { const e = document.querySelector('#screen .pane,#screen .full'), P = e.getBoundingClientRect(), bs = [...document.querySelectorAll('#screen button')], foot = e.querySelector('.btns')?.getBoundingClientRect(), b = [], nm = x => x.getAttribute('aria-label') || x.textContent.trim();
