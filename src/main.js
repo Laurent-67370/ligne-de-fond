@@ -1,7 +1,7 @@
 import * as T from '../vendor/three.module.min.js';
 import { DT, R, predict } from './physics.js';
 import { FORMATS } from './rules.js';
-import { PLAYERS, COURTS, LEVELS, STYLES } from './data.js';
+import { PLAYERS, COURTS, LEVELS } from './data.js';
 import { Match } from './match.js';
 import { Athlete } from './athlete.js';
 import { preload } from './body.js';
@@ -10,6 +10,7 @@ import { buildVenue, loadCrowd } from './venue.js';
 await loadCrowd();
 import * as snd from './audio.js';
 import { VERSION } from './version.js';
+import { TABS, rail, icon, face, list, pickPlayer, pickCourt, seg, bars, stage, helpTabs, helpBody } from './ui.js';
 import { inp, handlers, poll, bindTouch } from './input.js';
 
 const $ = s => document.querySelector(s), clamp = (v, a, b) => v < a ? a : v > b ? b : v, mix = (a, b, k) => a + (b - a) * k;
@@ -49,7 +50,7 @@ function drawSnap(s, dt) {
 // ================================================================= cameras
 const CAMS = [{ n: 'Télévision' }, { n: 'Derrière le joueur' }, { n: 'Au ras du court' }, { n: 'Épaule' }, { n: 'Vue haute' }];
 const RCAMS = [{ n: 'Bord du filet' }, { n: 'Suivi de balle' }, { n: 'Fond opposé' }, { n: 'Joueur' }, { n: 'Adversaire' }];
-const cp = new T.Vector3(0, 9, 24), ct = new T.Vector3(), wp = new T.Vector3(), wt = new T.Vector3(); let shake = 0, orbit = 0;
+const cp = new T.Vector3(0, 9, 24), ct = new T.Vector3(), wp = new T.Vector3(), wt = new T.Vector3(); let shake = 0, orbit = 0, shiftX = 0;
 function aimCam(kind, s, dt, snap) {
   const p = s.p[0], b = s.b, asp = cam.aspect; let fov = 36, k = 5; const wide = clamp(1.95 / asp, 1, 2);
   if (kind === 0) { wp.set(p.x * .10, 8.6, 25.2); wt.set(p.x * .16, 0, 1.7); fov = 36; }
@@ -62,21 +63,22 @@ function aimCam(kind, s, dt, snap) {
   else if (kind === 12) { wp.set(s.p[1].x * .6, 2.6, Math.min(s.p[1].z - 5, -17)); wt.set(0, .8, 4); fov = 42; }
   else if (kind === 13 || kind === 14) { const q = s.p[kind - 13], g = kind === 13 ? -1 : 1; wp.set(q.x + 2.2, 1.5, q.z + g * 3.8); wt.set(q.x, 1.05, q.z); fov = 42; k = 7; }
   else if (kind === 20) { orbit += dt * .07; wp.set(Math.sin(orbit) * 15 + 3, 4.6 + Math.sin(orbit * .7) * 2.6, Math.cos(orbit) * 21); wt.set(3.2 * Math.cos(orbit), .8, 0); fov = 40; k = 2; } // menu
-  else if (kind === 21) { const q = s.p[0]; wp.set(q.x + 1.5 - .1, 1.5, q.z - 4.4); wt.set(q.x + 1.0, 1.0, q.z); fov = 38; k = 6; } // line-up
-  else if (kind === 22) { const q = s.p[1]; wp.set(q.x - 1.5, 1.5, q.z + 4.4); wt.set(q.x - 1.0, 1.0, q.z); fov = 38; k = 6; }
+  else if (kind === 21 || kind === 22) { const q = s.p[kind - 21], g = kind === 21 ? 1 : -1; wp.set(q.x + g * 2.3, 1.55, q.z - g * 4.2); wt.set(q.x, .82, q.z); fov = 34; k = 5; } // the player, face on
   const e = snap ? 1 : 1 - Math.exp(-dt * k); cp.lerp(wp, e); ct.lerp(wt, e); cam.position.copy(cp); if (shake > .001) { cam.position.x += (Math.random() - .5) * shake; cam.position.y += (Math.random() - .5) * shake; shake *= .86; }
-  cam.lookAt(ct); const f = kind < 20 ? Math.min(75, fov * Math.sqrt(wide)) : fov; if (Math.abs(cam.fov - f) > .01) { cam.fov = snap ? f : mix(cam.fov, f, e); cam.updateProjectionMatrix(); }
+  cam.lookAt(ct);
+  const st = kind > 20 && $('.stage')?.getBoundingClientRect(), off = st ? .5 - (st.left + st.width / 2) / innerWidth : 0; shiftX = snap ? off : mix(shiftX, off, e);
+  if (kind > 20) cam.setViewOffset(innerWidth, innerHeight, shiftX * innerWidth, 0, innerWidth, innerHeight); else if (cam.view?.enabled) { cam.clearViewOffset(); shiftX = 0; }
+  const f = kind < 20 ? Math.min(75, fov * Math.sqrt(wide)) : fov; if (Math.abs(cam.fov - f) > .01) { cam.fov = snap ? f : mix(cam.fov, f, e); cam.updateProjectionMatrix(); }
 }
 
 // ================================================================= match shell
-let M = null, mode = 'menu', rec = [], acc = 0, pauseAfter = 0, camSnap = true, ccView = null, rp = null, tour = null, menuCam = 20, stepPh = 0, aim = null, demoN = 0;
+let M = null, mode = 'menu', rec = [], acc = 0, pauseAfter = 0, camSnap = true, ccView = null, rp = null, tour = null, menuCam = 21, stepPh = 0, aim = null, showKey = '';
 const tag = p => p.name.split(' ').at(-1).toUpperCase();
 function startMatch(o) {
   setVenue(o.court.id); setMen(...o.players); rec = []; acc = 0; camSnap = true; tpts = []; markM.visible = ring.visible = false; aim = null;
   M = new Match({ ...o, assist: !!cfg.assist, timing: !!cfg.timing, on: (e, d) => onEvent(e, d) }); M.demo = o.demo; $('#after').innerHTML = ''; if (!o.demo) board();
 }
 const human = () => M && !M.demo;
-function demo() { const r = n => Math.floor(Math.random() * n), a = r(8); startMatch({ demo: true, players: [PLAYERS[a], PLAYERS[(a + 1 + r(7)) % 8]], human: [false, false], level: LEVELS[2], court: COURTS[demoN++ ? r(5) : 0], format: FORMATS.set }); mode = 'menu'; }
 function play(practice = false, o = {}) {
   let op = PLAYERS[cfg.op]; if (cfg.op === cfg.me) op = PLAYERS[(cfg.op + 1) % 8]; screen(''); mode = 'play'; $('#hud').hidden = false;
   startMatch({ players: [PLAYERS[cfg.me], op], human: [true, false], level: LEVELS[cfg.lvl], court: COURTS[cfg.court], format: FORMATS[Object.keys(FORMATS)[cfg.fmt]], practice, ...o });
@@ -124,7 +126,7 @@ function board() {
 }
 function nextPoint() {
   $('#after').innerHTML = ''; $('#msg').classList.remove('on'); markM.visible = false;
-  if (M.score.winner >= 0) { if (M.demo) return demo(); return results(); }
+  if (M.score.winner >= 0) { return results(); }
   rec = []; M.next(); board();
 }
 
@@ -160,79 +162,118 @@ function tickReplay(dt) {
 }
 
 // ================================================================= menus
-let scr = '', back = null;
-function screen(html, onBack = null, cls = '') { scr = html ? cls || 'x' : ''; back = onBack; const e = $('#screen'), t0 = e.querySelector('h2')?.textContent, y = e.firstElementChild?.scrollTop; e.innerHTML = html; if (y && t0 === e.querySelector('h2')?.textContent) e.firstElementChild.scrollTop = y; /* changing a setting keeps the place */ if (html && inp.pad) $('#screen button')?.classList.add('nav'); }
-const list = a => `<div class="list">${a.map(([k, t, s]) => `<button data-go="${k}"><span>${t}</span>${s ? `<small>${s}</small>` : ''}</button>`).join('')}</div>`;
-function home() {
-  mode = 'menu'; menuCam = 20; tour = null; $('#hud').hidden = true; $('#replay').hidden = true; if (!M?.demo) demo(); const t = loadTour();
-  screen(`<div class="side"><h1>Ligne<br> de Fond</h1><p class="lead">Simulation de tennis · version ${VERSION}</p>${list([['quick', 'Match', 'Joueur, court, format'], ['tour', 'Tournoi', t ? 'En cours : ' + ROUNDS[t.r].toLowerCase() : 'Quart, demi, finale'], ['train', 'Entraînement', 'Machine à balles'], ['help', 'Commandes', ''], ['opts', 'Options', '']])}</div>`, () => nat?.quit?.(), 'home');
+let scr = '', back = null, tab = '', helpTab = '', dropAsk = false;
+const focusKey = b => b && ['go', 'set', 'inc', 'dec', 'help'].filter(k => b.dataset[k]).map(k => `[data-${k}="${b.dataset[k]}"]`)[0];
+function screen(html, onBack = null, cls = '') {
+  const e = $('#screen'), same = html && scr === (cls || 'x'), y = e.querySelector('.pane,.full')?.scrollTop, was = same && focusKey($('#screen .nav')); scr = html ? cls || 'x' : ''; back = onBack; e.innerHTML = html; e.classList.toggle('in', !same);
+  if (same && y) e.querySelector('.pane,.full').scrollTop = y; // changing a setting keeps the place
+  if (html && (was || inp.pad)) (was && $('#screen ' + was) || $('#screen .go') || $('#screen button'))?.classList.add('nav');
 }
-const bars = p => `<div class="bars">${[['Vitesse', p.spd], ['Puissance', p.pow], ['Précision', p.prec], ['Service', p.srv], ['Toucher', p.tch]].map(([n, v]) => `<span>${n}</span><i style="--v:${v * 100}%"></i>`).join('')}</div>`;
-const row = (k, n, v, s = '') => `<div class="row"><span>${n}</span><div><button class="arr" data-dec="${k}" aria-label="${n} : précédent">‹</button><b>${v}${s ? `<small>${s}</small>` : ''}</b><button class="arr" data-inc="${k}" aria-label="${n} : suivant">›</button></div></div>`;
-const pl = i => [PLAYERS[i].name, `${PLAYERS[i].c} · ${STYLES[PLAYERS[i].style]}`];
+// Every menu keeps the bar of tabs at hand; Back always leads home.
+const tabbed = (k, pane, right = '', cls = '') => { tab = k; mode = 'menu'; $('#hud').hidden = true; $('#replay').hidden = true; screen(`${rail(k)}<div class="pane ${cls}">${pane}</div>${right}`, k === 'home' ? () => nat?.quit?.() : home, k); };
+const rivals = () => { if (cfg.op === cfg.me) cfg.op = (cfg.op + 1) % 8; };
+const plural = (n, w) => `${n} ${w}${n > 1 ? 's' : ''}`;
+function home() {
+  tour = null; menuCam = 21; rivals(); showcase(); const t = loadTour(), R = load('ldf.rec', { w: 0, l: 0 }), n = R.w + R.l;
+  tabbed('home', `<h1>Ligne de Fond</h1><p class="lead">${n ? `Bon retour ! ${plural(R.w, 'victoire')} en ${plural(n, 'match')}.` : 'Bienvenue sur le court !'}</p>
+    <div class="hero"><button class="go" data-go="now">${icon('play')}<span>Jouer<small>contre ${PLAYERS[cfg.op].name}</small></span></button><button class="edit" data-go="quick">${icon('edit')}<span>Modifier</span></button></div>
+    <div class="tiles"><button data-go="tour">${icon('tour')}<span>${t ? 'Reprendre le tournoi' : 'Tournoi'}<small>${t ? `${ROUNDS[t.r]} contre ${PLAYERS[t.rounds[t.r][1]].name}` : 'Trois matchs jusqu’au titre'}</small></span></button><button data-go="train">${icon('train')}<span>Entraînement<small>${n ? 'Machine à balles, sans score' : 'Commencez ici pour prendre la main'}</small></span></button></div>
+    <p class="ver">Version ${VERSION}</p>`, stage('me', cfg.me, '', 'Touchez le joueur pour un coup, glissez pour en changer'), 'open');
+}
 let setupKind = 'quick';
 function setup(kind = setupKind) {
-  setupKind = kind; if (cfg.op === cfg.me) cfg.op = (cfg.op + 1) % 8; showcase(); const c = COURTS[cfg.court], tr = kind === 'train', to = kind === 'tour';
-  screen(`<div class="side"><h2>${tr ? 'Entraînement' : to ? 'Tournoi' : 'Match'}</h2>${row('me', 'Joueur', ...pl(cfg.me))}${bars(PLAYERS[cfg.me])}${to || tr ? '' : row('op', 'Adversaire', ...pl(cfg.op))}${to ? '' : row('court', 'Court', c.name, c.desc)}${tr ? '' : row('fmt', 'Format', Object.values(FORMATS)[cfg.fmt].label)}${row('lvl', tr ? 'Cadence' : 'Niveau', LEVELS[cfg.lvl].name)}<div class="btns"><button class="go" data-go="start">${tr ? 'S’entraîner' : to ? 'Tirage au sort' : 'Jouer'}</button><button class="sec" data-go="home">Retour</button></div></div>`, home, 'setup');
+  if (kind !== setupKind || tab !== kind) menuCam = 21; setupKind = kind; if (kind === 'quick') rivals(); showcase(); const lv = LEVELS.map(l => l.name), go = (t, sub) => `<div class="btns"><button class="go" data-go="start">${icon('play')}<span>${t}</span></button><p>${sub}</p></div>`, fm = seg('fmt', 'Format', ['Tie-break', '4 jeux', '1 set', '2 sets'], cfg.fmt), me = pickPlayer('me', 'Vous', cfg.me), k = menuCam === 22 ? 'op' : 'me', c = COURTS[cfg.court];
+  const body = kind === 'quick' ? `<h2>Match</h2>${me}${pickPlayer('op', 'Adversaire', cfg.op, cfg.me)}${pickCourt(cfg.court)}${fm}${seg('lvl', 'Niveau', lv, cfg.lvl)}${go('Jouer', c.desc)}`
+    : kind === 'train' ? `<h2>Entraînement</h2><p class="lead">Des balles à volonté, sans score.</p>${me}${pickCourt(cfg.court)}${seg('lvl', 'Cadence', lv, cfg.lvl)}${go('S’entraîner', c.desc)}`
+    : `<h2>Tournoi</h2><p class="lead">Trois matchs : ${TC.map(i => COURTS[i].short).join(', puis ')}.</p>${me}${fm}${seg('lvl', 'Niveau', lv, cfg.lvl)}${go('Tirage au sort', 'Sauvegardé entre deux matchs')}`;
+  tabbed(kind, body, stage(k, cfg[k], bars(PLAYERS[cfg[k]])));
 }
-function showcase() { menuCam = menuCam === 22 ? 22 : 21; startMatch({ demo: true, players: [PLAYERS[cfg.me], PLAYERS[cfg.op]], human: [true, true], level: LEVELS[0], court: COURTS[cfg.court], format: FORMATS.set }); M.show = true; Object.assign(M.p[0], { x: 0, z: 13 }); Object.assign(M.p[1], { x: 0, z: -13 }); M.ball.y = -1; mode = 'menu'; }
+// The players waiting on the chosen court, behind the menus.
+function showcase() {
+  const k = [cfg.me, cfg.op, cfg.court].join(); if (M?.show && k === showKey) return; const cut = !M?.show || !showKey.endsWith(',' + cfg.court); showKey = k; demoS = null;
+  startMatch({ demo: true, players: [PLAYERS[cfg.me], PLAYERS[cfg.op]], human: [true, true], level: LEVELS[0], court: COURTS[cfg.court], format: FORMATS.set }); M.show = true; Object.assign(M.p[0], { x: 0, z: 13 }); Object.assign(M.p[1], { x: 0, z: -13 }); M.ball.y = -1; mode = 'menu'; camSnap = cut;
+}
+// A stroke on demand, with its ball: [kind, type, contact x, y, z] around the player.
+const SHOW = [['fh', 'top', .8, 1, -.38], ['bh', 'slice', -.78, .95, -.38], ['serve', 'flat', .22, 2.72, -.4], ['fh', 'flat', .8, 1.05, -.38], ['bh', 'top', -.78, 1, -.38]]; let demoS = null, showN = 0, idleT = 0;
+function showStroke(loud) { if (!M?.show || demoS) return; const [k, ty, x, y, z] = SHOW[showN++ % SHOW.length]; demoS = { k, ty, x, y, z, loud, i: menuCam === 22 ? 1 : 0, u: k === 'serve' ? -1.25 : -.75 }; tpts = []; idleT = 0; }
+function tickShow(s, dt) {
+  const D = demoS; s.b = [Math.sin(time * .5) * .8, 1.45, menuCam === 22 ? -8 : 8]; for (const p of s.p) p.toss = -2; ballM.visible = trail.visible = false;
+  if (!D) { if ((idleT += dt) > 7 && tab === 'home') showStroke(false); return; }
+  const was = D.u, q = s.p[D.i], g = D.i ? -1 : 1, sv = D.k === 'serve'; D.u += dt; const u = D.u; if (u > 1.1) { demoS = null; return; }
+  if (was < 0 && u >= 0 && D.loud) { snd.hit(.7, D.ty, 0, false); buzz(20); cheer = .35; snd.applause(.25); }
+  q.h = D.k === 'bh' ? -1 : 1; q.ty = D.ty; q.prep = sv ? 0 : u < 0 ? clamp((u + .7) / .28, 0, 1) : 0; q.split = 9; q.toss = sv && u < 0 ? (u < -.98 ? -1 : u + .98) : -2; q.s = u > -.2 && u < .6 ? { k: D.k, u, x: D.x, y: D.y, z: D.z, ty: D.ty, v: false, pw: .7 } : null;
+  const t = u + .98, L = u >= 0 ? [D.x - u * 3, D.y + u * (sv ? -1 : 3.4) - 4.9 * u * u, D.z - u * 26] : sv ? [mix(-.25, D.x, t / .98), 1.15 + 6.4 * t - 4.9 * t * t, mix(-.45, D.z, t / .98)] : [D.x + u * .6, Math.max(.05, D.y - u * 1.1 + 4.9 * u * u * (u < -.35 ? -.2 : -.45)), D.z + u * 11];
+  if (!sv || t > 0) { s.b = [q.x + g * L[0], Math.max(.05, L[1]), q.z + g * L[2]]; ballM.visible = u < .55; trail.visible = u > 0 && u < .5; }
+}
 const STEP = { me: 8, op: 8, court: 5, fmt: 4, lvl: 4 };
-const OPT = { q: ['Graphismes', ['Fluide', 'Équilibré', 'Élevé']], speed: ['Vitesse du jeu', ['Lente', 'Normale', 'Réelle']], timing: ['Frappe', ['Simple', 'Au timing'], ['Le coup part au bon moment si vous maintenez', 'Vous relâchez quand la balle arrive']], assist: ['Placement', ['Manuel', 'Assisté'], ['Vous courez vers la balle', 'Le joueur court si le stick est au repos']], cam: ['Caméra', CAMS.map(c => c.n)], mark: ['Repère de rebond', ['Non', 'Oui']], autoCC: ['Close Call auto', ['Non', 'Oui']], fx: ['Effets', ['Coupés', 'Bas', 'Forts']], crowd: ['Public', ['Coupé', 'Bas', 'Fort']], vib: ['Vibrations', ['Non', 'Oui']] };
-let optBack = home;
-function options(b) { if (b) optBack = b; screen(`<div class="side"><h2>Options</h2>${Object.entries(OPT).map(([k, [n, v, s]]) => row(k, n, v[cfg[k]], s?.[cfg[k]])).join('')}<div class="btns"><button class="go" data-go="optback">Terminé</button></div></div>`, () => optBack(), 'opts'); }
-function change(k, d) {
-  const n = STEP[k] || OPT[k][1].length; do cfg[k] = (cfg[k] + d + n) % n; while ((k === 'op' || k === 'me') && setupKind === 'quick' && cfg.op === cfg.me); save(); snd.ui(false);
-  if (STEP[k]) { if (k === 'op') menuCam = 22; if (k === 'me') menuCam = 21; const y = $('.side').scrollTop; setup(); $('.side').scrollTop = y; camSnap = false; }
-  else { applyVol(); if (k === 'q') { scale = 1; resize(); if (venue) setVenue(venue.court.id); } if (M && !M.demo) { M.o.assist = !!cfg.assist; M.o.timing = !!cfg.timing; } const y = $('.side').scrollTop; options(); $('.side').scrollTop = y; }
-  if (inp.pad) { document.querySelectorAll('.nav').forEach(e => e.classList.remove('nav')); $(`[data-inc="${k}"]`)?.classList.add('nav'); }
+const OPT = { speed: ['Vitesse', ['Lente', 'Normale', 'Réelle']], timing: ['Frappe', ['Simple', 'Au timing'], ['Maintenez, le coup part au bon moment', 'Relâchez quand la balle arrive']], assist: ['Placement', ['Manuel', 'Assisté'], ['Vous courez vers la balle', 'Le joueur court si le stick est au repos']], mark: ['Repère de rebond', ['Non', 'Oui']], autoCC: ['Close Call auto', ['Non', 'Oui']], q: ['Graphismes', ['Fluide', 'Équilibré', 'Élevé']], cam: ['Caméra', ['Télé', 'Dos', 'Ras', 'Épaule', 'Haute']], fx: ['Effets', ['Coupés', 'Bas', 'Forts']], crowd: ['Public', ['Coupé', 'Bas', 'Fort']], vib: ['Vibrations', ['Non', 'Oui']] };
+const optRow = k => { const [n, v, h] = OPT[k]; return seg(k, n, v, cfg[k], h?.[cfg[k]]); }, group = (t, ks) => `<section><h3>${t}</h3>${ks.map(optRow).join('')}</section>`;
+const optBody = () => `<div class="cols">${group('Jeu', ['speed', 'timing', 'assist', 'mark', 'autoCC'])}${group('Image et son', ['q', 'cam', 'fx', 'crowd', 'vib'])}</div>`;
+// Options and controls open as tabs from the menus, and over the match from the pause.
+const over = (t, body, k) => screen(`<div class="full"><h2><button class="bk" data-go="back" aria-label="Retour à la pause">${icon('left')}</button>${t}</h2>${body}</div>`, () => { mode = 'play'; pause(); }, 'pause-' + k);
+const options = () => mode === 'pause' ? over('Options', optBody(), 'opts') : tabbed('opts', `<h2>Options</h2>${optBody()}`, '', 'wide');
+function help() { helpTab ||= inp.pad ? 'pad' : inp.touch ? 'touch' : 'keys'; mode === 'pause' ? over('Commandes' + helpTabs(helpTab), helpBody(helpTab), 'help') : tabbed('help', `<h2>Commandes${helpTabs(helpTab)}</h2>${helpBody(helpTab)}<div class="btns"><button class="go" data-go="train">${icon('train')}<span>Essayer à l’entraînement</span></button></div>`, '', 'wide'); }
+function set(k, v) {
+  if (cfg[k] === v && !STEP[k]) return; const d = v > cfg[k] ? 1 : -1; cfg[k] = v; if (tab === 'quick' && k === 'me' && cfg.op === cfg.me) cfg.op = (cfg.op + 1) % 8; if (k === 'op' && cfg.op === cfg.me) cfg.op = (cfg.op + d + 8) % 8; save(); snd.ui(false);
+  if (STEP[k]) { if (k === 'op') menuCam = 22; if (k === 'me') menuCam = 21; tab === 'home' ? home() : setup(); return; }
+  applyVol(); if (k === 'q') { scale = 1; resize(); if (venue) setVenue(venue.court.id); } if (M && !M.demo) { M.o.assist = !!cfg.assist; M.o.timing = !!cfg.timing; } options();
 }
-function help(b = home) {
-  screen(`<div class="full"><h2>Commandes</h2><div class="two"><div><h3>Écran tactile</h3><p><b>Pouce gauche</b><span>Se déplacer, puis viser pendant un coup</span></p><p><b>Stick poussé à fond</b><span>Sprinter</span></p><p><b>Lifté, À plat, Slicé</b><span>Maintenir : plus c’est long, plus c’est fort</span></p><p><b>Lob, Amortie</b><span>Passer au-dessus, ou tout près du filet</span></p><p><b>Servir</b><span>Maintenir, relâcher dans le repère</span></p><p><b>Smash</b><span>Un coup sur une balle haute</span></p></div><div><h3>Manette</h3><p><b>Stick gauche / LT</b><span>Se déplacer, viser / sprinter</span></p><p><b>A · X · B · Y</b><span>À plat · Lifté · Slicé · Lob</span></p><p><b>RT</b><span>Frapper : pression vive = fort, lente = doux</span></p><p><b>RB</b><span>Amortie</span></p><p><b>Croix ← →, ↓</b><span>Caméra, Close Call</span></p><p><b>L3 / R3</b><span>Replay / ralenti des 4 dernières secondes</span></p></div><div><h3>Clavier</h3><p><b>Flèches, Maj</b><span>Se déplacer, sprinter</span></p><p><b>J K L I U</b><span>Lifté, à plat, slicé, lob, amortie</span></p></div></div><div class="btns"><button class="go" data-go="back">Retour</button></div></div>`, b, 'help');
-}
+const change = (k, d) => { const n = STEP[k]; set(k, (cfg[k] + d + n) % n); };
 function pause() {
-  if (mode !== 'play' || !human()) return; mode = 'pause'; $('#hud').hidden = true; screen(`<div class="side"><h2>Pause</h2>${list([['resume', 'Reprendre'], ['opts', 'Options'], ['help', 'Commandes'], ...(M.o.practice ? [] : [['restart', tour ? 'Rejouer ce match' : 'Recommencer']]), ['home', tour ? 'Quitter (tournoi conservé)' : 'Quitter']])}</div>`, resume, 'pause');
+  if (mode !== 'play' || !human()) return; mode = 'pause'; $('#hud').hidden = true;
+  screen(`<div class="pane narrow"><h2>Pause</h2><button class="go" data-go="resume">${icon('play')}<span>Reprendre</span></button>${list([['opts', 'Options'], ['help', 'Commandes'], ...(M.o.practice ? [] : [['restart', tour ? 'Rejouer ce match' : 'Recommencer']]), ['home', tour ? 'Quitter (tournoi conservé)' : M.o.practice ? 'Terminer' : 'Quitter le match']])}</div>`, resume, 'pause');
 }
 function resume() { screen(''); mode = 'play'; $('#hud').hidden = false; camSnap = true; }
 function results() {
-  mode = 'results'; $('#hud').hidden = true; const s = M.score, w = s.winner, a = M.stats, n = i => M.p[i].d.name, pct = x => x.serves ? Math.round(100 * x.first / x.serves) + ' %' : '–';
+  mode = 'results'; $('#hud').hidden = true; const s = M.score, w = s.winner, R = load('ldf.rec', { w: 0, l: 0 }); w === 0 ? R.w++ : R.l++; localStorage.setItem('ldf.rec', JSON.stringify(R)); const a = M.stats, n = i => M.p[i].d.name, pct = x => x.serves ? Math.round(100 * x.first / x.serves) + ' %' : '–';
   const sc = s.history.map(h => s.f.games === 0 ? h.tb.join('-') : h.g.join('-')).join('  '); snd.applause(1);
   const rows = [['Points gagnés', x => x.points], ['Aces', x => x.aces], ['Doubles fautes', x => x.df], ['Premiers services', pct], ['Coups gagnants', x => x.winners], ['Fautes directes', x => x.errors], ['Service le plus rapide', x => Math.round(x.top) + ' km/h']];
-  let next = '<button class="go" data-go="again">Revanche</button>', head = w === 0 ? 'Victoire' : 'Défaite';
+  let next = '<button class="go" data-go="again">Revanche</button><button class="sec" data-go="quick">Changer de match</button>', head = w === 0 ? 'Victoire' : 'Défaite';
   if (tour) { const t = tour; if (w === 0) { t.r++; if (t.r > 2) { head = 'Vous remportez le tournoi !'; dropTour(); next = ''; } else { advance(t); saveTour(t); next = '<button class="go" data-go="draw">Tour suivant</button>'; } } else { head = 'Éliminé en ' + ROUNDS[t.r].toLowerCase(); dropTour(); next = '<button class="go" data-go="tour">Nouveau tournoi</button>'; } }
-  screen(`<div class="full"><h2>${head}</h2><p class="lead">${sc} · échange le plus long : ${M.longest} frappes</p><table class="st"><tr><th>${n(0)}</th><th></th><th>${n(1)}</th></tr>${rows.map(([l, f]) => `<tr><td>${f(a[0])}</td><td style="font-weight:400">${l}</td><td><b>${f(a[1])}</b></td></tr>`).join('')}</table><div class="btns">${next}<button class="sec" data-go="home">Menu</button></div></div>`, home, 'results');
+  screen(`<div class="full"><h2>${head}</h2><p class="lead">${sc} · échange le plus long : ${M.longest} frappes</p><table class="st"><tr><th>${n(0)}</th><th></th><th>${n(1)}</th></tr>${rows.map(([l, f]) => `<tr><td>${f(a[0])}</td><td style="font-weight:400">${l}</td><td><b>${f(a[1])}</b></td></tr>`).join('')}</table><div class="btns">${next}<button class="sec" data-go="home">Accueil</button></div></div>`, home, 'results');
 }
 // Tournament: eight players, three rounds, kept between sessions
 const ROUNDS = ['Quart de finale', 'Demi-finale', 'Finale'], TC = [1, 3, 0];
 const loadTour = () => { try { return JSON.parse(localStorage.getItem('ldf.tour')); } catch { return null; } }, saveTour = t => localStorage.setItem('ldf.tour', JSON.stringify(t)), dropTour = () => { localStorage.removeItem('ldf.tour'); tour = null; };
 function newTour() { const o = PLAYERS.map((_, i) => i).filter(i => i !== cfg.me); for (let i = o.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [o[i], o[j]] = [o[j], o[i]]; } tour = { me: cfg.me, r: 0, fmt: cfg.fmt, lvl: cfg.lvl, rounds: [[cfg.me, ...o]] }; saveTour(tour); draw(); }
 function advance(t) { const c = t.rounds.at(-1), st = i => { const p = PLAYERS[i]; return p.spd + p.pow + p.prec + p.srv + p.tch; }, n = [t.me]; for (let i = 2; i < c.length; i += 2) { const a = c[i], b = c[i + 1]; n.push(Math.random() < .5 + (st(a) - st(b)) * .6 ? a : b); } t.rounds.push(n); }
-function draw() { const t = tour; cfg.me = t.me; if (!M?.demo || M.show) demo(); menuCam = 20; mode = 'menu'; const col = [0, 1, 2].map(r => `<div><b>${ROUNDS[r]}</b>${(t.rounds[r] || Array(8 >> r).fill(null)).map(i => `<p class="${i === t.me ? 'me' : ''}">${i === null ? '…' : t.rounds[r + 1] && !t.rounds[r + 1].includes(i) ? `<s>${PLAYERS[i].name}</s>` : PLAYERS[i].name}</p>`).join('')}</div>`).join('');
-  screen(`<div class="full"><h2>Tournoi</h2><p class="lead">${ROUNDS[t.r]} contre ${PLAYERS[t.rounds[t.r][1]].name}, ${COURTS[TC[t.r]].name}</p><div class="draw">${col}</div><div class="btns"><button class="go" data-go="tplay">Jouer</button><button class="sec" data-go="home">Menu</button><button class="sec" data-go="tdrop">Abandonner</button></div></div>`, home, 'draw'); }
+function draw() {
+  const t = tour; cfg.me = t.me; rivals(); showcase(); dropAsk = false; const col = [0, 1, 2].map(r => `<div><b>${ROUNDS[r]}</b>${(t.rounds[r] || Array(8 >> r).fill(null)).map(i => i === null ? '<p>…</p>' : `<p class="${i === t.me ? 'me' : ''}">${face(i)}${t.rounds[r + 1] && !t.rounds[r + 1].includes(i) ? `<s>${PLAYERS[i].name}</s>` : PLAYERS[i].name}</p>`).join('')}</div>`).join('');
+  tabbed('tour', `<h2>Tournoi</h2><p class="lead">${ROUNDS[t.r]} contre ${PLAYERS[t.rounds[t.r][1]].name}, ${COURTS[TC[t.r]].name}</p><div class="draw">${col}</div><div class="btns"><button class="go" data-go="tplay">${icon('play')}<span>Jouer</span></button><button class="sec" data-go="tdrop">Abandonner le tournoi</button></div>`, '', 'wide');
+}
 function playTour() { const t = tour; play(false, { players: [PLAYERS[t.me], PLAYERS[t.rounds[t.r][1]]], level: LEVELS[Math.min(3, t.lvl + (t.r === 2 ? 1 : 0))], court: COURTS[TC[t.r]], format: FORMATS[Object.keys(FORMATS)[t.fmt]] }); }
 
 const GO = {
-  quick: () => setup('quick'), train: () => setup('train'), tour: () => { tour = loadTour(); tour ? draw() : setup('tour'); }, tplay: playTour, tdrop: () => { dropTour(); setup('tour'); }, draw: () => draw(),
-  start: () => setupKind === 'tour' ? newTour() : play(setupKind === 'train'), home, back: () => back?.(), optback: () => optBack(), opts: () => { const b = scr === 'pause' ? () => { mode = 'play'; pause(); } : home; options(b); }, help: () => help(scr === 'pause' ? () => { mode = 'play'; pause(); } : home),
-  resume, restart: () => tour ? playTour() : play(false), again: () => play(false),
+  home, quick: () => { tour = null; setup('quick'); }, train: () => { tour = null; setup('train'); }, tour: () => { tour = loadTour(); tour ? draw() : setup('tour'); }, opts: options, help,
+  now: () => play(false), start: () => setupKind === 'tour' ? newTour() : play(setupKind === 'train'), tplay: playTour, draw,
+  tdrop: () => { if (!dropAsk) { dropAsk = true; $('[data-go=tdrop]').textContent = 'Confirmer l’abandon'; return; } dropTour(); setup('tour'); },
+  back: () => back?.(), resume, restart: () => tour ? playTour() : play(false), again: () => play(false),
 };
 const ACT = { cam: () => { cfg.cam = (cfg.cam + 1) % CAMS.length; save(); say(CAMS[cfg.cam].n, '', 700); }, pause, replay: () => openReplay(false), slow: () => openReplay(true), close: openClose, skip: () => { if (M.phase === 'over') pauseAfter = 0; } };
 document.addEventListener('click', e => {
   snd.unlock(); const b = e.target.closest('button'); if (!b) return; const d = b.dataset; document.querySelectorAll('.nav').forEach(x => x.classList.remove('nav'));
-  if (d.go) { snd.ui(true); GO[d.go](); } else if (d.inc) change(d.inc, 1); else if (d.dec) change(d.dec, -1); else if (d.act) ACT[d.act](); else if (d.rp) rpDo(d.rp);
+  if (d.go) { snd.ui(true); GO[d.go](); } else if (d.set) { const [k, v] = d.set.split(':'); set(k, +v); } else if (d.help) { helpTab = d.help; snd.ui(false); help(); } else if (d.inc) change(d.inc, 1); else if (d.dec) change(d.dec, -1); else if (d.act) ACT[d.act](); else if (d.rp) rpDo(d.rp);
 });
 addEventListener('pointerdown', e => { snd.unlock(); if (e.pointerType === 'touch') inp.pad = false; }, true);
 
-// Directional focus for pads and keyboards
+// On the 3D player: a tap plays a stroke, a swipe brings the next player.
+let sw = null;
+document.addEventListener('pointerdown', e => { const st = !e.target.closest('button') && e.target.closest('.stage'); sw = st ? { x: e.clientX, y: e.clientY, k: st.dataset.who } : null; });
+document.addEventListener('pointerup', e => { if (!sw) return; const { x, y, k } = sw, dx = e.clientX - x; sw = null; if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(e.clientY - y)) change(k, dx < 0 ? 1 : -1); else if (Math.hypot(dx, e.clientY - y) < 14) showStroke(true); });
+
+// Focus for pads and keyboards: the nearest button in the direction pressed
 function nav(k) {
-  const bs = [...document.querySelectorAll('#screen button')]; if (!bs.length) return false; let i = bs.findIndex(b => b.classList.contains('nav')); const cur = bs[i];
+  const bs = [...document.querySelectorAll('#screen button:not(:disabled)')]; if (!bs.length) return false; const cur = bs.find(b => b.classList.contains('nav'));
   if (k === 'ok') { if (!cur) return false; cur.click(); return true; }
-  if (cur && (k === 'left' || k === 'right') && (cur.dataset.inc || cur.dataset.dec)) { change(cur.dataset.inc || cur.dataset.dec, k === 'right' ? 1 : -1); return true; }
-  const st = bs.filter(b => !b.dataset.dec); let j = st.indexOf(cur); j = j < 0 ? 0 : clamp(j + (k === 'down' || k === 'right' ? 1 : -1), 0, st.length - 1); cur?.classList.remove('nav'); st[j].classList.add('nav'); st[j].scrollIntoView({ block: 'nearest' }); snd.ui(false); return true;
+  let to = cur ? null : $('#screen .go') || bs[0]; if (cur) {
+    const a = cur.getBoundingClientRect(), hz = k === 'left' || k === 'right', sg = k === 'right' || k === 'down' ? 1 : -1; let best = 1e9;
+    for (const b of bs) { if (b === cur) continue; const q = b.getBoundingClientRect(), d = hz ? (sg > 0 ? q.left - a.right : a.left - q.right) : sg > 0 ? q.top - a.bottom : a.top - q.bottom; if (d < -6) continue; const gap = hz ? Math.max(0, q.top - a.bottom, a.top - q.bottom) : Math.max(0, q.left - a.right, a.left - q.right), mid = hz ? Math.abs(q.top + q.bottom - a.top - a.bottom) : Math.abs(q.left + q.right - a.left - a.right), c = d + gap * 3 + mid * .08; if (c < best) { best = c; to = b; } } }
+  if (to) { cur?.classList.remove('nav'); to.classList.add('nav'); to.scrollIntoView({ block: 'nearest' }); snd.ui(false); } return true;
 }
 handlers.ui = (k, pad, stick) => {
   snd.unlock();
   if (mode === 'replay') { const m = { ok: 'play', back: 'quit', replay: 'quit', slow: 'quit', rb: 'slow', up: 'camb', down: 'cam', left: 'camb', right: 'cam' }[k]; if (ccView) { if (rp.shown || k === 'back') closeReplay(); } else if (m && !stick) rpDo(m); return true; }
-  if (scr) { if (k === 'back') { back?.(); return true; } if (['up', 'down', 'left', 'right', 'ok'].includes(k)) return nav(k); if (k === 'pause' && scr === 'pause') resume(); return true; }
+  if (scr) { if (k === 'back') { back?.(); return true; } if (['up', 'down', 'left', 'right', 'ok'].includes(k)) return nav(k); if ((k === 'lb' || k === 'rb') && $('.rail')) { const i = TABS.findIndex(t => t[0] === tab), n = TABS.length; snd.ui(true); GO[TABS[(i + (k === 'rb' ? 1 : n - 1)) % n][0]](); } if (k === 'pause' && scr === 'pause') resume(); return true; }
   if (mode !== 'play') return false; if (k === 'pause' || k === 'back' && !pad) { pause(); return true; } if (stick || !pad && ['up', 'down', 'left', 'right'].includes(k)) return false;
   if (k === 'cam' || k === 'right') { ACT.cam(); return true; } if (k === 'left') { cfg.cam = (cfg.cam + 3) % 5; ACT.cam(); return true; }
   if (M.phase === 'over') { if (k === 'replay') { openReplay(false); return true; } if (k === 'slow') { openReplay(true); return true; } if (k === 'close' || k === 'down') { openClose(); return true; } if (k === 'ok') { pauseAfter = 0; return true; } }
@@ -256,20 +297,20 @@ function tick(dt) {
   if (dt > .024) { slowF++; fastF = 0; } else { fastF++; slowF = Math.max(0, slowF - .5); } if (slowF > 50 && scale > .6) { scale -= .12; slowF = 0; resize(); } else if (fastF > 1500 && scale < 1) { scale = Math.min(1, scale + .06); fastF = 0; resize(); }
   if (mode === 'replay') tickReplay(dt);
   else if (M) {
-    const run = mode === 'play' || mode === 'menu' && !M.show;
+    const run = mode === 'play';
     if (run) {
       const p = M.p[0]; if (!M.demo) { p.stick.x = clamp(inp.x + inp.ax * .6, -1, 1); p.stick.y = clamp(inp.y + inp.ay * .6, -1, 1); if (!p.arm && !M.toss) { p.stick.x = inp.x; p.stick.y = inp.y; } p.sprint = inp.sprint; }
       acc += dt * (M.demo ? 1 : SPEEDS[cfg.speed]); while (acc >= DT) { acc -= DT; M.step(); if (M.o && !M.demo && (M.n = (M.n || 0) + 1) % 2 === 0) { rec.push(M.snap()); if (rec.length > 5400) rec.shift(); } }
       if (M.phase === 'over' && !M.o.practice || M.phase === 'over' && M.o.practice) { pauseAfter -= dt; if (pauseAfter <= 0) nextPoint(); }
     }
     if (!M) return;
-    const s = M.snap(); if (M.show) { s.b = [Math.sin(time * .5) * .8, 1.45, menuCam === 21 ? 8 : -8]; for (const p of s.p) p.toss = -2; ballM.visible = trail.visible = blob.visible = false; } else ballM.visible = trail.visible = true;
-    drawSnap(s, dt); if (M.show) blob.visible = false; aimCam(mode === 'menu' ? menuCam : mode === 'results' ? 20 : cfg.cam, s, dt, camSnap); camSnap = false;
+    const s = M.snap(); if (M.show) tickShow(s, dt); else ballM.visible = trail.visible = true;
+    drawSnap(s, dt); if (M.show) blob.visible = ballM.visible; aimCam(mode === 'menu' ? menuCam : mode === 'results' ? 20 : cfg.cam, s, dt, camSnap); camSnap = false;
     if (run && !M.demo) { const v = Math.hypot(s.p[0].vx, s.p[0].vz), q = Math.floor(s.p[0].ph / 1.05); if (q !== stepPh) { stepPh = q; if (v > 1.4) snd.step(M.o.court.surf, .03 + v * .012); } }
     const g = !M.demo && M.gauge(0), G = $('#gauge'); G.classList.toggle('on', !!g); if (g) { G.classList.toggle('serve', !!g.serve); G.firstElementChild.style.width = `calc(${g.v * 100}% - 4px)`; if (g.serve) G.lastElementChild.style.left = g.sweet * 100 + '%'; }
     if (ring.visible) ring.scale.setScalar(1 + Math.sin(time * 9) * .1);
   }
-  cheer *= Math.exp(-dt * .55); venue?.tick(time, mode === 'play' || mode === 'replay' ? cheer : mode === 'results' ? .8 : .1, ballM.position); if (!window.__skipDraw) gl.render(venue.scene, cam);
+  cheer *= Math.exp(-dt * .55); venue?.tick(time, mode === 'play' || mode === 'replay' ? cheer : mode === 'results' ? .8 : Math.max(.1, cheer), ballM.position); if (!window.__skipDraw) gl.render(venue.scene, cam);
 }
 bindTouch(document); resize(); setVenue(COURTS[0].id); home(); applyVol(); requestAnimationFrame(frame);
-window.__game = { get M() { return M; }, get mode() { return mode; }, get men() { return men; }, cfg, tick, play, setup, view: (p, t, f, k = 0) => { for (let i = 0; i < 60; i++) venue.tick(time, k, ballM.position); cam.position.set(...p); cam.fov = f; cam.updateProjectionMatrix(); cam.lookAt(...t); gl.render(venue.scene, cam); }, info: () => gl.info.render, home, openReplay, openClose, side: (k = 1) => { const x = men[0].root.position.x; cam.position.set(x + 1.1 * k, 1.3, 8.2); cam.lookAt(x, .95, 12.4); cam.fov = 44; cam.updateProjectionMatrix(); gl.render(venue.scene, cam); }, info: () => gl.info.render, setCam: k => { cfg.cam = k; camSnap = true; }, PLAYERS };
+window.__game = { results, get tab() { return tab; }, get shown() { return demoS; }, get M() { return M; }, get mode() { return mode; }, get men() { return men; }, cfg, tick, play, setup, view: (p, t, f, k = 0) => { for (let i = 0; i < 60; i++) venue.tick(time, k, ballM.position); if (cam.view?.enabled) cam.clearViewOffset(); cam.position.set(...p); cam.fov = f; cam.updateProjectionMatrix(); cam.lookAt(...t); gl.render(venue.scene, cam); }, info: () => gl.info.render, home, openReplay, openClose, side: (k = 1) => { const x = men[0].root.position.x; cam.position.set(x + 1.1 * k, 1.3, 8.2); cam.lookAt(x, .95, 12.4); cam.fov = 44; cam.updateProjectionMatrix(); gl.render(venue.scene, cam); }, info: () => gl.info.render, setCam: k => { cfg.cam = k; camSnap = true; }, PLAYERS };
