@@ -96,6 +96,12 @@ Calculs dans `src/camera.js`, contrôle avec `node tools/camera.mjs <dossier>`.
 - **Musique des menus** (`src/audio.js`) : composée à la volée, muette pendant les matchs.
 - Contrôle : `node tools/tv.mjs <dossier> [sky|life|tv]`.
 
+## Habillage
+
+- Police Barlow Condensed (`assets/fonts/`, licence OFL jointe), chargée avant la construction des courts car elle sert aussi aux panneaux.
+- `src/props.js` : chaise d'arbitre, bancs, parasols, caméras (un seul maillage), panneaux des partenaires (noms inventés), nom peint sur le court, écrans géants qui reprennent le score, halos des projecteurs.
+- `flag()` dans `src/ui.js` dessine les drapeaux ; un joueur sans pays porte la couleur de son maillot.
+
 ## Personnalisation
 
 - `src/data.js` décrit le joueur créé (`KIT`) : chaque choix est un petit nombre, 0 voulant dire « comme le visage choisi ». Une ancienne version du jeu ignore ce qu'elle ne connaît pas : le jeu à distance reste possible.

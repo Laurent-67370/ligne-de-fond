@@ -14,12 +14,14 @@ import { preload, loadExtra, ready } from './body.js';
 import { shirtPic } from './custom.js';
 await preload(PLAYERS.map(p => p.id));
 import { buildVenue, loadCrowd } from './venue.js';
+await Promise.all([500, 600, 700].map(w => document.fonts.load(`${w} 40px "Barlow Condensed"`, 'Éa'))).catch(() => { });
 import { Alive, loadKids } from './alive.js';
 await Promise.all([loadCrowd(), loadKids()]);
 import * as snd from './audio.js';
 import { VERSION } from './version.js';
 import { HELP, VISIT, DEMOS, findQ, answer, sided, Guide, Coach } from './guide.js';
 import { TABS, PLAYS, MINE, tabOf, hub, rail, icon, face, list, pickPlayer, pickCourt, seg, bars, stage, courtPic, swatches, starRow, helpTabs, helpBody, EMO, emoBar, friendCard, nameField, digits, keypad, seat } from './ui.js';
+import { flag } from './ui.js';
 import { inp, handlers, poll, bindTouch } from './input.js';
 
 const $ = s => document.querySelector(s), clamp = (v, a, b) => v < a ? a : v > b ? b : v, mix = (a, b, k) => a + (b - a) * k;
@@ -165,10 +167,12 @@ function callScore(res) {
   const s = M.score; if (res === 'match') return 'Jeu, set et match'; if (res === 'set') return 'Jeu et set'; if (res === 'game') return `Jeu ${tag(M.p[M.end.w].d)}`;
   const a = s.server, x = s.label(a), y = s.label(1 - a); if (s.tb) return `${s.pts[a]} – ${s.pts[1 - a]}`; if (x === '40' && y === '40') return 'Égalité'; if (x === 'AV' || y === 'AV') return `Avantage ${tag(M.p[x === 'AV' ? a : 1 - a].d)}`; return x === y ? `${x} A` : `${x} – ${y}`;
 }
+// The giant screens repeat the score.
+function showScore(note) { const s = M.score; venue?.score?.([0, 1].map(i => ({ n: tag(M.p[i].d), c: M.p[i].d.look?.top || M.p[i].d.top, on: s.server === i && s.winner < 0, s: [...s.history.map(h => h.tb && s.f.games === 0 ? h.tb[i] : h.g[i]), ...(s.winner < 0 ? [...(s.f.games ? [s.games[i]] : []), s.label(i)] : [])] })), note); }
 function board() {
   const B = $('#board'); if (!M || M.demo) return; if (lesson) { B.innerHTML = coach(); return; } if (drill) { const { D, i, pts } = drill; B.innerHTML = `<table><tr><td class="n">${D.name}</td>${D.n ? `<td>${Math.min(i + 1, D.n)} / ${D.n}</td>` : ''}<td class="p">${pts}</td></tr></table><div class="goal">${starRow(starsFor(D, pts))}</div>`; return; } if (M.o.practice) { B.innerHTML = `<table><tr><td class="n">Entraînement</td><td>${M.count} balles</td></tr></table>`; return; }
-  const s = M.score, over = s.winner >= 0, r = i => `<tr><td class="n"><i class="${s.server === i && !over ? 's' : ''}"></i>${tag(M.p[i].d)}</td>${s.history.map(h => `<td class="${h.g[i] > h.g[1 - i] ? 'w' : 'o'}">${h.tb && s.f.games === 0 ? h.tb[i] : h.g[i]}</td>`).join('')}${over ? '' : `${s.f.games ? `<td class="w">${s.games[i]}</td>` : ''}<td class="p">${s.label(i)}</td>`}</tr>`;
-  const b = over ? null : s.big(); B.innerHTML = `<table>${r(0)}${r(1)}</table>${b ? `<div class="big">${b.kind}</div>` : ''}`;
+  const s = M.score, over = s.winner >= 0, r = i => `<tr><td class="n"><i class="${s.server === i && !over ? 's' : ''}"></i>${flag(M.p[i].d)}${tag(M.p[i].d)}</td>${s.history.map(h => `<td class="${h.g[i] > h.g[1 - i] ? 'w' : 'o'}">${h.tb && s.f.games === 0 ? h.tb[i] : h.g[i]}</td>`).join('')}${over ? '' : `${s.f.games ? `<td class="w">${s.games[i]}</td>` : ''}<td class="p">${s.label(i)}</td>`}</tr>`;
+  const b = over ? null : s.big(); B.innerHTML = `<table>${r(0)}${r(1)}</table>${b ? `<div class="big">${b.kind}</div>` : ''}`; showScore(b?.kind);
 }
 function newPoint() { hideStats(); tv = null; life.kids.reset(); $('#after').innerHTML = ''; $('#msg').classList.remove('on'); markM.visible = false; rec = []; board(); }
 function nextPoint() {
@@ -272,7 +276,7 @@ const rivals = () => { cfg.op %= 8; if (cfg.op === cfg.me) cfg.op = (cfg.op + 1)
 const plural = (n, w) => `${n} ${w}${n > 1 ? 's' : ''}`;
 function home() {
   tour = null; menuCam = 21; rivals(); showcase(); const t = loadTour(), C = loadCar(), R = recOf(), n = R.w + R.l, fresh = !n && !cfg.learnt;
-  tabbed('home', `<h1>Ligne de Fond</h1><p class="lead">${n ? `Bon retour ! ${plural(R.w, 'victoire')} en ${plural(n, 'match')}.` : fresh ? 'Bienvenue ! Cinq leçons pour débuter.' : 'Bienvenue sur le court !'}</p>
+  tabbed('home', `<h1 class="brand">Ligne de F<svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="19"/><path d="M7.500 6.500c7 8 7 19 0 27M32.500 6.500c-7 8-7 19 0 27"/></svg><span class="o">o</span>nd</h1><p class="lead">${n ? `Bon retour ! ${plural(R.w, 'victoire')} en ${plural(n, 'match')}.` : fresh ? 'Bienvenue ! Cinq leçons pour débuter.' : 'Bienvenue sur le court !'}</p>
     <div class="hero">${fresh ? `<button class="go" data-go="learn">${icon('train')}<span>Apprendre<small>cinq leçons sur le court</small></span></button><button class="edit" data-go="now">${icon('play')}<span>Jouer</span></button></div>` : `<button class="go" data-go="now">${icon('play')}<span>Jouer<small>contre ${who(cfg.op).name}</small></span></button><button class="edit" data-go="quick">${icon('edit')}<span>Modifier</span></button></div>`}
     <div class="tiles"><button ${friends.length && !room ? 'data-inv="0"' : 'data-go="duo"'}>${icon('duo')}<span>${room?.linked ? `Avec ${foeName()}` : friends.length ? `Contre ${friends[0].n}` : 'Contre un ami'}<small>${room?.linked ? 'Connecté' : friends.length ? 'Inviter' : 'À distance'}</small></span></button>${t ? `<button data-go="tour">${icon('tour')}<span>Tournoi<small>Reprendre : ${ROUNDS[t.r].toLowerCase()}</small></span></button>` : `<button data-go="car">${icon('car')}<span>Carrière<small>${C ? `${nth(car.rankOf(C))} mondial` : 'Devenez n°\u00a01'}</small></span></button>`}<button data-go="train">${icon('train')}<span>Entraînement<small>${allStars() ? `${allStars()} étoiles sur ${DRILLS.length * 3}` : 'Six défis'}</small></span></button></div>
     <p class="ver">Version ${VERSION}</p>`, stage('me', cfg.me, `<button class="mini" data-go="look">${icon('edit')}${cfg.me === ME ? 'Modifier' : 'Créer mon joueur'}</button>`, 'Touchez le joueur pour un coup, glissez pour en changer'), 'open');
@@ -498,7 +502,7 @@ function results() {
     const c = loadCar(), left = c.run.rounds.at(-1).length, ev = car.CAL[c.week], z = car.result(c, w === 0); saveCar(c); if (!z) { head = `Victoire, place à la ${car.roundName(left / 2).toLowerCase()}`.replace('la huit', 'le huit').replace('la quart', 'le quart'); next = '<button class="go" data-go="cdraw">Tour suivant</button>'; }
     else { head = z.title ? 'Tournoi remporté !' : `Défaite en ${car.roundName(left).toLowerCase()}`; if (z.title) title = ev.name; carNote = recap(z); note = `<p class="lead">${carNote}</p>`; next = '<button class="go" data-go="car">Continuer la carrière</button>'; } }
   else if (tour) { const t = tour; if (w === 0) { t.r++; if (t.r > 2) { head = 'Vous remportez le tournoi !'; title = 'Tournoi Ligne de Fond'; const R = recOf(); R.cups++; localStorage.setItem('ldf.rec', JSON.stringify(R)); dropTour(); next = ''; } else { advance(t); saveTour(t); next = '<button class="go" data-go="draw">Tour suivant</button>'; } } else { head = 'Éliminé en ' + ROUNDS[t.r].toLowerCase(); dropTour(); next = '<button class="go" data-go="tour">Nouveau tournoi</button>'; } }
-  const show = () => { mode = 'results'; screen(`<div class="full"><h2>${head}</h2>${note}<p class="lead">${sc} · échange le plus long : ${M.longest} frappes${duel ? ' · ' + tally() : ''}</p><table class="st"><tr><th>${n(0)}</th><th></th><th>${n(1)}</th></tr>${rows.map(([l, f]) => `<tr><td>${f(a[0])}</td><td style="font-weight:400">${l}</td><td><b>${f(a[1])}</b></td></tr>`).join('')}</table><div class="btns">${next}<button class="sec" data-go="home">Accueil</button>${duel ? emoBar() : ''}</div></div>`, home, 'results'); };
+  const show = () => { mode = 'results'; screen(`<div class="full"><h2>${head}</h2>${note}<p class="lead">${sc} · échange le plus long : ${M.longest} frappes${duel ? ' · ' + tally() : ''}</p><table class="st"><tr><th>${flag(M.p[0].d)}${n(0)}</th><th></th><th>${n(1)}${flag(M.p[1].d)}</th></tr>${rows.map(([l, f]) => { const v = [0, 1].map(i => parseFloat(f(a[i])) || 0), z = v[0] + v[1] || 1; return `<tr><td>${f(a[0])}</td><td class="cmp" style="--a:${v[0] / z * 100}%;--b:${v[1] / z * 100}%">${l}</td><td>${f(a[1])}</td></tr>`; }).join('')}</table><div class="btns">${next}<button class="sec" data-go="home">Accueil</button>${duel ? emoBar() : ''}</div></div>`, home, 'results'); };
   title ? ceremony(title, show) : show();
 }
 // ---- my results in every mode: totals and records, and the last matches
@@ -649,7 +653,7 @@ const introCam = () => intro.n === 0 ? 21 : intro.n === 1 ? 22 : cfg.cam;
 function tickIntro(s, dt) {
   const I = intro; I.t += dt; const n = Math.min(2, Math.floor(I.t / WALK)); ballM.visible = trail.visible = false; if (I.t > WALK * 2 + END) return endIntro();
   if (n !== I.n) { I.n = n; camSnap = true; const d = n < 2 && M.p[n].d, rk = d && M.o.ranks?.[n], sty = d && !d.kit ? { complet: 'Joueur complet', serveur: 'Grand serveur', lifteur: 'Roi du lift', attaquant: 'Attaque à tout-va', contreur: 'Intraitable en défense', volleyeur: 'Artiste de la volée' }[d.style] : '';
-    $('#intro').innerHTML = n < 2 ? `<div class="card" style="--c:${d.look?.top || d.top}"><b></b><small>${[rk && nth(rk) + ' mondial', d.c, sty].filter(Boolean).join(' · ')}</small></div><p>Touchez pour passer</p>` : `<div class="card end"><b></b><small>${M.o.court.name}</small></div>`; $('#intro b').textContent = n < 2 ? d.name : `${spoken(0)} – ${spoken(1)}`; if (n === 1) snd.applause(.5); }
+    $('#intro').innerHTML = n < 2 ? `<div class="card" style="--c:${d.look?.top || d.top}">${flag(d)}<b></b><small>${[rk && nth(rk) + ' mondial', d.c, sty].filter(Boolean).join(' · ')}</small></div><p>Touchez pour passer</p>` : `<div class="card end"><b></b><small>${M.o.court.name}</small></div>`; $('#intro b').textContent = n < 2 ? d.name : `${spoken(0)} – ${spoken(1)}`; if (n === 1) snd.applause(.5); }
   s.p.forEach((p, i) => { const g = i ? -1 : 1, u = I.t - i * WALK, v = 1.35, left = Math.max(0, WALK - .75 - Math.max(0, u)) * v; p.toss = -2; p.prep = 0; p.x = I.at[i].x; p.z = I.at[i].z + g * left; if (u > 0 && left > 0) { p.vz = -g * v; I.ph[i] += v * dt; } p.vx = 0; p.ph = I.ph[i]; p.mood = u > WALK - .8 && u < WALK && !i ? 1 : 0; });
 }
 function endIntro() { if (mode !== 'intro') return; intro = null; $('#intro').hidden = true; $('#hud').hidden = false; mode = 'play'; camSnap = true; M.phaseT = 0; const sv = M.score.server; if (sv === 0) say('À vous de servir', inp.touch && !inp.pad ? 'Maintenez un coup, relâchez dans le repère' : 'Maintenez un coup, frappez dans le repère', 2600); call(`${spoken(sv)} au service. Jouez !`, 100); }

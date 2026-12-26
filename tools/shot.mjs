@@ -1,7 +1,7 @@
 // Drives the real page in Chromium and saves screenshots. usage: node tools/shot.mjs <outdir> [case...]
 import { createRequire } from 'node:module'; import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path';
 const { chromium } = createRequire('/opt/')('playwright'); const root = path.resolve(import.meta.dirname, '..'), out = process.argv[2], only = process.argv.slice(3); fs.mkdirSync(out, { recursive: true });
-const mime = { '.js': 'text/javascript', '.html': 'text/html', '.css': 'text/css', '.svg': 'image/svg+xml', '.webp': 'image/webp' };
+const mime = { '.js': 'text/javascript', '.html': 'text/html', '.css': 'text/css', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.woff2': 'font/woff2' };
 const srv = http.createServer((q, r) => { const f = path.join(root, q.url === '/' ? 'index.html' : q.url.split('?')[0]); fs.readFile(f, (e, d) => { r.writeHead(e ? 404 : 200, { 'content-type': mime[path.extname(f)] || 'text/plain' }); r.end(d); }); }).listen(0); const url = `http://localhost:${srv.address().port}/`;
 const br = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 const pg = await br.newPage({ viewport: { width: 1000, height: 460 }, hasTouch: true, isMobile: true }); pg.setDefaultTimeout(6000); const errs = []; pg.on('pageerror', e => errs.push(e.stack)); pg.on('console', m => m.type() === 'error' && errs.push(m.text()));

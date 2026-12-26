@@ -13,11 +13,11 @@ export const PLAYERS = [
 export const STYLES = { complet: 'Complet', serveur: 'Serveur', lifteur: 'Lifteur', attaquant: 'Attaquant', contreur: 'Contreur', volleyeur: 'Volleyeur' };
 
 export const COURTS = [
-  { id: 'arene', name: 'Arène de Minuit', short: 'Arène', surf: 'hard', desc: 'Grand stade, nocturne', decor: 'stadium', night: 1, inn: '#235a9c', out: '#173a5e' },
-  { id: 'tilleuls', name: 'Club des Tilleuls', short: 'Tilleuls', surf: 'clay', desc: 'Terre battue, fin d’après-midi', decor: 'club', inn: '#b06a4a', out: '#a56144', sun: 'gold' },
-  { id: 'pre', name: 'Le Pré Blanc', short: 'Pré Blanc', surf: 'grass', desc: 'Gazon et haies', decor: 'garden', inn: '#6b8a4a', out: '#5f7d45' },
-  { id: 'parc', name: 'Parc de l’Orangerie', short: 'Parc', surf: 'hard', desc: 'Court public sous les arbres', decor: 'park', inn: '#6a4f94', out: '#3f7a5c' },
-  { id: 'halle', name: 'La Halle', short: 'Halle', surf: 'indoor', desc: 'Salle couverte, balle rapide', decor: 'hall', night: 1, inn: '#33766f', out: '#2b2f3a' },
+  { id: 'arene', trim: ['#1d4fa3', '#f4f2ea'], name: 'Arène de Minuit', short: 'Arène', surf: 'hard', desc: 'Grand stade, nocturne', decor: 'stadium', night: 1, inn: '#235a9c', out: '#173a5e' },
+  { id: 'tilleuls', trim: ['#1f4a3c', '#f1e6d0'], name: 'Club des Tilleuls', short: 'Tilleuls', surf: 'clay', desc: 'Terre battue, fin d’après-midi', decor: 'club', inn: '#b06a4a', out: '#a56144', sun: 'gold' },
+  { id: 'pre', trim: ['#17402a', '#e9e7da'], name: 'Le Pré Blanc', short: 'Pré Blanc', surf: 'grass', desc: 'Gazon et haies', decor: 'garden', inn: '#6b8a4a', out: '#5f7d45' },
+  { id: 'parc', trim: ['#2f6a52', '#e9e7da'], name: 'Parc de l’Orangerie', short: 'Parc', surf: 'hard', desc: 'Court public sous les arbres', decor: 'park', inn: '#6a4f94', out: '#3f7a5c' },
+  { id: 'halle', trim: ['#d9502a', '#f8f3e8'], name: 'La Halle', short: 'Halle', surf: 'indoor', desc: 'Salle couverte, balle rapide', decor: 'hall', night: 1, inn: '#33766f', out: '#2b2f3a' },
 ];
 
 export const LEVELS = [

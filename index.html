@@ -10,6 +10,7 @@
 </head>
 <body>
 <canvas id="gl"></canvas>
+<div id="lens"></div>
 <div id="hud" hidden>
   <div id="board"></div>
   <div id="speed"></div>
@@ -23,7 +24,7 @@
   <div id="touch">
     <div id="stickzone"></div><div id="stick"><i></i></div>
     <div id="shots">
-      <button data-shot="lob">Lob</button><button data-shot="drop">Amortie</button><button data-shot="slice">Slicé</button><button data-shot="flat">À plat</button><button data-shot="top" class="main">Lifté</button>
+      <button data-shot="lob"><svg viewBox="0 0 32 16" aria-hidden="true"><path d="M3 15C8-4 24-4 28 13M24 10.500l4 3.500 2-4.900"/></svg><span>Lob</span></button><button data-shot="drop"><svg viewBox="0 0 32 16" aria-hidden="true"><path d="M3 9C8 1 15 2 17 13q2-5 4.500 0 1.500-2.500 3 0"/></svg><span>Amortie</span></button><button data-shot="slice"><svg viewBox="0 0 32 16" aria-hidden="true"><circle cx="16" cy="5" r="4"/><path d="M26 5C25 16 7 16 6 7M9.700 9.500 5.900 6.500l-3 3.800"/></svg><span>Slicé</span></button><button data-shot="flat"><svg viewBox="0 0 32 16" aria-hidden="true"><path d="M3 8h25M24 4l4.500 4-4.500 4"/></svg><span>À plat</span></button><button data-shot="top" class="main"><svg viewBox="0 0 32 16" aria-hidden="true"><circle cx="16" cy="11" r="4"/><path d="M6 11C7 0 25 0 26 9M22.300 6.500l3.800 3 3-3.800"/></svg><span>Lifté</span></button>
     </div>
   </div>
 </div>
