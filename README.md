@@ -73,3 +73,10 @@ Dans un navigateur : `python3 -m http.server` dans ce dossier, puis `http://loca
 `src/gait.js` contient quatre foulées (course, pas chassés des deux côtés, pas arrière) mesurées sur des séquences de la base de Carnegie Mellon, et mélangées selon la vitesse et la direction. Pour la refaire : `python tools/mocap/export.py <cmu-mocap>/data`. Contrôle visuel : `node tools/steps.mjs <dossier>`.
 
 The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217.
+
+## Caméras
+
+- **En match :** six vues. Chacune se règle (hauteur, distance, angle, zoom, suivi) depuis la pause, les options ou un appui long sur le bouton caméra. Les réglages sont gardés vue par vue ; le joueur reste toujours dans l'image et le stick suit l'angle choisi.
+- **En replay :** caméra libre (glisser, pincer, glisser à deux doigts ; stick droit, X et Y à la manette), cible au choix, quatre vitesses, avance image par image.
+
+Calculs dans `src/camera.js`, contrôle avec `node tools/camera.mjs <dossier>`.
