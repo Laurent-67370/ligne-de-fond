@@ -59,3 +59,11 @@ Dans un navigateur : `python3 -m http.server` dans ce dossier, puis `http://loca
 - `node tools/gait.mjs <dossier>` : vérifie la démarche (jambes sans à-coups ni croisement, pieds au sol).
 - `vendor/three.module.min.js` : three.js r170 (licence MIT).
 - `vendor/peerjs.min.js` : PeerJS 1.5.5 (licence MIT), chargé seulement pour le jeu en ligne.
+
+## Carrière, joueur personnalisé, défis, ambiance
+
+- `src/career.js` : le circuit (32 joueurs, 8 tournois par saison, classement sur les huit derniers), sans affichage. Sauvegarde : `ldf.car`.
+- `src/drills.js` : les six défis de l'entraînement et leurs étoiles. Records : `ldf.def`.
+- Joueur personnalisé : `cfg.kit` (visage, cheveux, couleurs, revers). `dressed()` dans `src/data.js` en fait un joueur, `src/body.js` repeint la tenue. En ligne, la tenue est envoyée à l'autre téléphone et contrôlée à l'arrivée.
+- Arbitre : la voix française du téléphone (`TextToSpeech`), par le pont `LigneNative.speak`.
+- Tests : `node tools/career.mjs` (sans navigateur), `node tools/plus.mjs <dossier>` (parcours complet), `node tools/looks.mjs <dossier>` (tenues).

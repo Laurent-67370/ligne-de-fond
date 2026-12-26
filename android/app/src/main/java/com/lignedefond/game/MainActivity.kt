@@ -9,6 +9,7 @@ import android.os.Bundle
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
+import android.speech.tts.TextToSpeech
 import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
@@ -23,6 +24,7 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.webkit.WebViewAssetLoader
+import java.util.Locale
 
 /**
  * Ligne de Fond for Android.
@@ -34,6 +36,8 @@ import androidx.webkit.WebViewAssetLoader
 class MainActivity : Activity() {
 
     private lateinit var web: WebView
+    private var voice: TextToSpeech? = null
+    @Volatile private var voiceReady = false
     private val pad = mutableMapOf<String, Boolean>()
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -68,6 +72,14 @@ class MainActivity : Activity() {
             addJavascriptInterface(Bridge(), "LigneNative")
         }
         setContentView(web)
+        // The umpire speaks with the phone's own French voice, if it has one.
+        voice = TextToSpeech(this) { status ->
+            if (status == TextToSpeech.SUCCESS) {
+                val ok = voice?.setLanguage(Locale.FRANCE) ?: TextToSpeech.LANG_NOT_SUPPORTED
+                voiceReady = ok >= TextToSpeech.LANG_AVAILABLE
+                voice?.setSpeechRate(1.05f)
+            }
+        }
         if (savedInstanceState != null) web.restoreState(savedInstanceState)
         else web.loadUrl("https://appassets.androidplatform.net/assets/game/index.html")
         hideSystemBars()
@@ -86,6 +98,7 @@ class MainActivity : Activity() {
 
     override fun onPause() {
         js("window.__nativePause && window.__nativePause()")
+        voice?.stop()
         web.onPause()
         super.onPause()
     }
@@ -102,6 +115,7 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        voice?.shutdown()
         web.destroy()
         super.onDestroy()
     }
@@ -202,6 +216,13 @@ class MainActivity : Activity() {
         fun share(text: String) = runOnUiThread {
             val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
             startActivity(Intent.createChooser(send, null))
+        }
+
+        @JavascriptInterface
+        fun speak(text: String, volume: Double, add: Boolean) {
+            if (!voiceReady) return
+            val p = Bundle().apply { putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, volume.coerceIn(0.0, 1.0).toFloat()) }
+            voice?.speak(text, if (add) TextToSpeech.QUEUE_ADD else TextToSpeech.QUEUE_FLUSH, p, "umpire")
         }
 
         @JavascriptInterface

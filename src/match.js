@@ -20,7 +20,7 @@ export class Match {
     this.ball = newBall(); this.t = 0; this.path = []; this.pathT = 0;
     this.p = [0, 1].map(i => this.#newPlayer(i));
     this.stats = [0, 1].map(() => ({ aces: 0, df: 0, winners: 0, errors: 0, points: 0, top: 0, first: 0, serves: 0 }));
-    this.longest = 0; this.count = 0; this.net = o.net || null; this.fix = [0, 0, 0]; this.farAge = 0;
+    this.longest = 0; this.count = 0; this.balls = 0; this.net = o.net || null; this.fix = [0, 0, 0]; this.farAge = 0;
     this.#setupPoint();
   }
   #newPlayer(i) {
@@ -35,11 +35,11 @@ export class Match {
     const s = this.score; this.second = second; this.rally = 0; this.last = -1; this.bounces = 0; this.mark = null; this.cord = false;
     this.path = []; this.wait = 0;
     for (const p of this.p) { p.arm = p.swing = p.plan = null; p.prep = 0; p.net = p.leave = false; }
-    if (this.o.practice) return this.#setupFeed();
+    if (this.o.practice) return this.#setupFeed(); if (this.o.serve) s.server = 0;
     const sv = this.p[s.server], rc = this.p[1 - s.server];
-    this.boxSide = -sv.side * (s.even ? 1 : -1);             // sign of x in the target box
+    this.boxSide = -sv.side * ((this.o.serve ? this.balls % 2 === 0 : s.even) ? 1 : -1);             // sign of x in the target box
     this.serveX = -this.boxSide;
-    if (!second) { sv.x = this.serveX * 1.1; sv.z = sv.side * 12.15; rc.x = this.boxSide * 3.3; rc.z = rc.side * (12.7 + (rc.ai ? 0 : 0)); }
+    if (!second) { sv.x = this.serveX * 1.1; sv.z = sv.side * 12.15; rc.x = this.boxSide * 3.3; rc.z = rc.side * 12.7; if (this.o.serve) { rc.x = -7.4; rc.z = -14; } }
     sv.vx = sv.vz = rc.vx = rc.vz = 0;
     rc.home = { x: this.boxSide * 3.3, z: rc.side * 12.7 }; sv.home = { x: 0, z: sv.side * 12.4 };
     this.phase = 'serve'; this.phaseT = 0; this.toss = null;
@@ -48,7 +48,7 @@ export class Match {
   #holdBall(sv) { Object.assign(this.ball, newBall(), { x: sv.x - .25 * sv.side, y: 1.0, z: sv.z - .45 * sv.side }); }
   #setupFeed() {
     this.phase = 'feed'; this.phaseT = 0; const m = this.p[1];
-    m.x = 0; m.z = -11.5; m.vx = m.vz = 0; Object.assign(this.ball, newBall(), { x: 0, y: 1, z: -11.2 });
+    m.x = 0; m.z = -11.5; m.vx = m.vz = 0; if (this.o.volley) { const p = this.p[0]; p.home = { x: 0, z: 4 }; p.x = p.vx = p.vz = 0; p.z = 4; } Object.assign(this.ball, newBall(), { x: 0, y: 1, z: -11.2 });
   }
 
   // ---------------------------------------------------------------- human commands
@@ -200,7 +200,7 @@ export class Match {
   #incoming(p) { return this.phase === 'rally' && this.last === 1 - p.i && this.path.length > 0; }
 
   #tickPlayer(p) {
-    const inc = this.#incoming(p), feeder = this.o.practice && p.i === 1;
+    const inc = this.#incoming(p), feeder = (this.o.practice || this.o.serve) && p.i === 1; // o.serve, o.volley: training, see drills.js
     if (feeder || this.net && p.i === 1) {
       if (this.net) return; p.vx = p.vz = 0; return; }
     if (inc && !p.plan && this.t >= p.planT) p.plan = this.#plan(p);
@@ -344,19 +344,19 @@ export class Match {
   #end(kind, w, why, far = false) {
     if (this.phase === 'over') return;
     if (this.net && !far) this.net('end', { kind, w: w === undefined ? null : 1 - w, why, n: this.rally, mk: this.mark && { x: -this.mark.x, z: -this.mark.z, ok: this.mark.ok, m: this.mark.m }, st: [{ ...this.stats[1] }, { ...this.stats[0] }] });
-    this.phase = 'over'; this.phaseT = 0; this.end = { kind, w, why };
+    this.phase = 'over'; this.phaseT = 0; this.end = { kind, w, why }; if (kind !== 'let') this.balls++;
     for (const p of this.p) if (!p.swing) p.arm = null;
     if (kind === 'point') {
       this.longest = Math.max(this.longest, this.rally); this.count++;
       this.end.close = this.mark && Math.abs(this.mark.m) < .16;
-      if (!this.o.practice) { this.stats[w].points++; this.end.res = this.score.point(w); }
+      if (!this.o.practice && !this.o.serve) { this.stats[w].points++; this.end.res = this.score.point(w); }
     } else if (kind === 'fault') this.end.close = this.mark && Math.abs(this.mark.m) < .16;
     this.on('end', { ...this.end, rally: this.rally });
   }
   // Called by the shell when the pause after a point is finished.
   next() {
     if (this.phase !== 'over' || this.score.winner >= 0) return;
-    const k = this.end.kind; this.#setupPoint(k === 'fault' ? true : k === 'let' ? this.second : false);
+    const k = this.end.kind; this.#setupPoint(this.o.serve ? false : k === 'fault' ? true : k === 'let' ? this.second : false);
   }
 
   // Ball machine

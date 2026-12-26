@@ -26,3 +26,17 @@ export const LEVELS = [
   { name: 'Pro', spd: .92, err: 1.18, pow: .92, react: .19, aim: .75 },
   { name: 'Légende', spd: 1.08, err: .72, pow: 1.06, react: .07, aim: .98 },
 ];
+
+// Looks one can choose: colours of clothes and racquet, hair
+export const COLORS = ['#f5f1e6', '#20222b', '#1f3a5f', '#2a4fa8', '#5fb0dc', '#1c8a63', '#b9d23c', '#f2c230', '#e8562e', '#c0282d', '#e05a93', '#6a4f94'], COLOR_NAMES = ['Blanc', 'Noir', 'Marine', 'Bleu', 'Ciel', 'Vert', 'Anis', 'Jaune', 'Orange', 'Rouge', 'Rose', 'Violet'];
+export const HAIRS = ['#0f0e12', '#2a1a14', '#5a3a24', '#8a5a34', '#c79a4e', '#e3c27a', '#a63c22', '#b8b8b4'], HAIR_NAMES = ['Noir', 'Brun', 'Châtain', 'Châtain clair', 'Blond foncé', 'Blond', 'Roux', 'Gris'];
+/** kit: f face, h hair, t top, b bottom, a accessories, r racquet, one: one-handed backhand */
+export const KIT = { f: 2, h: 1, t: 3, b: 0, a: 8, r: 8, one: 0 }, KIT_MAX = { f: 8, h: HAIRS.length, t: COLORS.length, b: COLORS.length, a: COLORS.length, r: COLORS.length, one: 2 };
+export const validKit = k => k && typeof k === 'object' ? Object.fromEntries(Object.entries(KIT_MAX).map(([n, m]) => [n, Number.isInteger(k[n]) && k[n] >= 0 && k[n] < m ? k[n] : KIT[n]])) : null;
+export const EVEN = { spd: .78, pow: .78, prec: .78, srv: .78, tch: .78 };
+export function dressed(kit, name, stats = EVEN, c = '') {
+  const b = PLAYERS[kit.f]; return { ...b, ...stats, name, c, style: 'complet', hair: HAIRS[kit.h], kit: { ...kit }, rac: COLORS[kit.r], look: { top: COLORS[kit.t], bot: COLORS[kit.b], acc: COLORS[kit.a] }, g: { ...b.g, bh1: kit.one } };
+}
+// 0 to 7: the cast. 8: the player one has made. 9: the one a friend has made.
+const own = { 8: dressed(KIT, 'Moi'), 9: dressed(KIT, 'Ami') };
+export const ME = 8, YOU = 9, who = i => own[i] || PLAYERS[i], dress = (i, ...a) => { const pic = JSON.stringify(own[i].kit) === JSON.stringify(a[0]) ? own[i].pic : null; own[i] = dressed(...a); own[i].pic = pic; return own[i]; };
