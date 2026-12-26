@@ -67,3 +67,9 @@ Dans un navigateur : `python3 -m http.server` dans ce dossier, puis `http://loca
 - Joueur personnalisé : `cfg.kit` (visage, cheveux, couleurs, revers). `dressed()` dans `src/data.js` en fait un joueur, `src/body.js` repeint la tenue. En ligne, la tenue est envoyée à l'autre téléphone et contrôlée à l'arrivée.
 - Arbitre : la voix française du téléphone (`TextToSpeech`), par le pont `LigneNative.speak`.
 - Tests : `node tools/career.mjs` (sans navigateur), `node tools/plus.mjs <dossier>` (parcours complet), `node tools/looks.mjs <dossier>` (tenues).
+
+## Déplacements mesurés sur de vrais athlètes
+
+`src/gait.js` contient quatre foulées (course, pas chassés des deux côtés, pas arrière) mesurées sur des séquences de la base de Carnegie Mellon, et mélangées selon la vitesse et la direction. Pour la refaire : `python tools/mocap/export.py <cmu-mocap>/data`. Contrôle visuel : `node tools/steps.mjs <dossier>`.
+
+The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217.

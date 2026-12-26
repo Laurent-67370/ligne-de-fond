@@ -1,0 +1,15 @@
+// Film strips of the footwork, and what the eye would notice: sliding, sinking, knees that cannot follow. usage: node tools/steps.mjs <outdir> [player]
+const who = +(process.argv[3] ?? 2); process.env.KEEP = '1'; process.argv[3] = 'none'; process.argv.length = 4; const { pg } = await import('./shot.mjs'); import fs from 'node:fs';
+const r = await pg.evaluate(async who => { const T = await import('/vendor/three.module.min.js'), { Athlete } = await import('/src/athlete.js'), { PLAYERS } = await import('/src/data.js');
+  const gl = new T.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); gl.toneMapping = T.ACESFilmicToneMapping; gl.setSize(1800, 1260, false); gl.autoClear = false; const sc = new T.Scene(); sc.add(new T.HemisphereLight('#dfeaff', '#8a7462', 1.7)); const sun = new T.DirectionalLight('#fff1dc', 3); sun.position.set(2, 4, -3); sc.add(sun); const gr = new T.GridHelper(60, 120, '#eee', '#8fae9f'); sc.add(gr); sc.background = new T.Color('#7d9a8c');
+  const a = new Athlete(PLAYERS[who]); sc.add(a.root); const c = new T.PerspectiveCamera(24, 200 / 252, .1, 60), out = []; gl.clear();
+  // speed profile (vx, vz), camera side: start, then steady, or a stop
+  const runs = [['course avant', 0, -4.2, 0, 3.2, 1.3], ['pas chasses droite', 1.8, 0, 0, 3.6, 1.2], ['course laterale', 4.3, 0, 1, 3.4, 1.3], ['pas arriere', 0, -0.01 + 1.7, 0, 3.4, 1.2], ['arret', 4.3, 0, 2, 3.4, 1]];
+  runs.forEach(([name, tx, tz, mode, dist, t0], row) => {
+    const p = { x: 0, z: 0, vx: 0, vz: 0, ph: 0, prep: 0, h: 1, toss: -2, split: 9, s: null, mood: 0 }, dt = 1 / 60; a.update(p, 1, [0, 1.2, -12], 1); let sl = 0, sn = 0, low = 9, last = null, n = 0, k = 0; const total = mode === 2 ? 1.75 : t0 + .75, shotsAt = Array.from({ length: 9 }, (_, i) => Math.round((mode === 2 ? .95 + i * .1 : t0 + i * .08) / dt));
+    for (let i = 0; i < total / dt; i++) { const t = i * dt, on = mode !== 2 || t < 1, lim = 9.5 * dt, dx = (on ? tx : 0) - p.vx, dz = (on ? tz : 0) - p.vz; p.vx += Math.max(-lim, Math.min(lim, dx)); p.vz += Math.max(-lim, Math.min(lim, dz)); p.x += p.vx * dt; p.z += p.vz * dt; p.ph += Math.hypot(p.vx, p.vz) * dt; a.update(p, 1, [p.x, 1.2, p.z - 12], dt);
+      const f = a.foot.map(o => o.position.clone().add(a.root.position)); if (last && t > .8) for (let q = 0; q < 2; q++) { low = Math.min(low, f[q].y); if (f[q].y < .012 && last[q].y < .012) { sl += Math.hypot(f[q].x - last[q].x, f[q].z - last[q].z) * 60; sn++; } } last = f;
+      const j = shotsAt.indexOf(i); if (j >= 0) { const side = Math.abs(tz) > 1; c.position.set(p.x + (side ? 5.4 : 0), 1.15, p.z - (side ? 0 : 5.4)); c.lookAt(p.x, .95, p.z); gl.setViewport(j * 200, (4 - row) * 252, 200, 252); gl.setScissor(j * 200, (4 - row) * 252, 200, 252); gl.setScissorTest(true); gl.render(sc, c); } }
+    out.push([name, 'glisse ' + (sn ? (sl / sn).toFixed(2) : '-') + ' m/s', 'pied au plus bas ' + low.toFixed(3)]);
+  }); return [gl.domElement.toDataURL('image/png'), out]; }, who);
+fs.writeFileSync(process.argv[2] + '/steps.png', Buffer.from(r[0].split(',')[1], 'base64')); r[1].forEach(l => console.log(l.join('  '))); process.exit(0);
