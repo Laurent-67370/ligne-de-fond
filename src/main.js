@@ -9,6 +9,7 @@ await preload(PLAYERS.map(p => p.id));
 import { buildVenue, loadCrowd } from './venue.js';
 await loadCrowd();
 import * as snd from './audio.js';
+import { VERSION } from './version.js';
 import { inp, handlers, poll, bindTouch } from './input.js';
 
 const $ = s => document.querySelector(s), clamp = (v, a, b) => v < a ? a : v > b ? b : v, mix = (a, b, k) => a + (b - a) * k;
@@ -164,7 +165,7 @@ function screen(html, onBack = null, cls = '') { scr = html ? cls || 'x' : ''; b
 const list = a => `<div class="list">${a.map(([k, t, s]) => `<button data-go="${k}"><span>${t}</span>${s ? `<small>${s}</small>` : ''}</button>`).join('')}</div>`;
 function home() {
   mode = 'menu'; menuCam = 20; tour = null; $('#hud').hidden = true; $('#replay').hidden = true; if (!M?.demo) demo(); const t = loadTour();
-  screen(`<div class="side"><h1>Ligne<br> de Fond</h1><p class="lead">Simulation de tennis</p>${list([['quick', 'Match', 'Joueur, court, format'], ['tour', 'Tournoi', t ? 'En cours : ' + ROUNDS[t.r].toLowerCase() : 'Quart, demi, finale'], ['train', 'Entraînement', 'Machine à balles'], ['help', 'Commandes', ''], ['opts', 'Options', '']])}</div>`, () => nat?.quit?.(), 'home');
+  screen(`<div class="side"><h1>Ligne<br> de Fond</h1><p class="lead">Simulation de tennis · version ${VERSION}</p>${list([['quick', 'Match', 'Joueur, court, format'], ['tour', 'Tournoi', t ? 'En cours : ' + ROUNDS[t.r].toLowerCase() : 'Quart, demi, finale'], ['train', 'Entraînement', 'Machine à balles'], ['help', 'Commandes', ''], ['opts', 'Options', '']])}</div>`, () => nat?.quit?.(), 'home');
 }
 const bars = p => `<div class="bars">${[['Vitesse', p.spd], ['Puissance', p.pow], ['Précision', p.prec], ['Service', p.srv], ['Toucher', p.tch]].map(([n, v]) => `<span>${n}</span><i style="--v:${v * 100}%"></i>`).join('')}</div>`;
 const row = (k, n, v, s = '') => `<div class="row"><span>${n}</span><div><button class="arr" data-dec="${k}" aria-label="${n} : précédent">‹</button><b>${v}${s ? `<small>${s}</small>` : ''}</b><button class="arr" data-inc="${k}" aria-label="${n} : suivant">›</button></div></div>`;
