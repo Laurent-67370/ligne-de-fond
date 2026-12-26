@@ -17,6 +17,7 @@ import { Alive, loadKids } from './alive.js';
 await Promise.all([loadCrowd(), loadKids()]);
 import * as snd from './audio.js';
 import { VERSION } from './version.js';
+import { HELP, VISIT, DEMOS, findQ, answer, Guide, Coach } from './guide.js';
 import { TABS, PLAYS, MINE, tabOf, hub, rail, icon, face, list, pickPlayer, pickCourt, seg, bars, stage, courtPic, swatches, starRow, helpTabs, helpBody, EMO, emoBar, friendCard, nameField, digits, keypad, seat } from './ui.js';
 import { inp, handlers, poll, bindTouch } from './input.js';
 
@@ -24,7 +25,7 @@ const $ = s => document.querySelector(s), clamp = (v, a, b) => v < a ? a : v > b
 const nat = window.LigneNative, buzz = ms => { if (cfg.vib) nat ? nat.vibrate(ms) : navigator.vibrate?.(ms); };
 const load = (k, d) => { try { return { ...d, ...JSON.parse(localStorage.getItem(k) || '{}') }; } catch { return { ...d }; } };
 const save = () => localStorage.setItem('ldf.cfg', JSON.stringify(cfg));
-const cfg = load('ldf.cfg', { q: 1, speed: 1, timing: 0, assist: 1, cam: 0, mark: 1, vib: 1, autoCC: 1, fx: 2, crowd: 2, me: 0, op: 2, court: 0, fmt: 1, lvl: 0, name: '', kit: null, voice: 1, intro: 1, cdif: 0, pk: 'quick', learnt: 0, sky: 0, tv: 1, mus: 1 });
+const cfg = load('ldf.cfg', { q: 1, speed: 1, timing: 0, assist: 1, cam: 0, mark: 1, vib: 1, autoCC: 1, fx: 2, crowd: 2, me: 0, op: 2, court: 0, fmt: 1, lvl: 0, name: '', kit: null, voice: 1, intro: 1, cdif: 0, pk: 'quick', learnt: 0, sky: 0, tv: 1, mus: 1, tips: 1, aide: 0 });
 cfg.kit = validKit(cfg.kit); if (cfg.me === ME && !cfg.kit || cfg.me > ME) cfg.me = 0;
 const VOL = [0, .45, .9], SPEEDS = [.78, .9, 1];
 const applyVol = () => { snd.vol.fx = VOL[cfg.fx]; snd.vol.crowd = VOL[cfg.crowd]; snd.vol.music = VOL[cfg.mus]; if (venue) snd.venue(venue.indoor ? .5 : venue.people > 2000 ? .35 : .12, venue.people); };
@@ -111,6 +112,7 @@ function play(practice = false, o = {}) {
   if (room && !o.duel) leaveRoom(); inCar = !!o.car; drill = o.drill || null; lesson = o.lesson || null; const intro = o.intro && cfg.intro; if (!drill) hideTarget(); if (!lesson) document.body.dataset.hint = '';
   let op = who(cfg.op); if (cfg.op === cfg.me) op = who((cfg.op + 1) % 8); screen(''); mode = 'play'; $('#hud').hidden = false;
   startMatch({ players: [who(cfg.me), op], human: [true, false], level: LEVELS[cfg.lvl], court: COURTS[cfg.court], format: FORMATS[Object.keys(FORMATS)[cfg.fmt]], practice, ...o });
+  mentor = new Coach(); hideTip();
   if (drill) { newTarget(); say(drill.D.name, drill.D.desc, 2800); } else if (practice && !lesson) say('Entraînement', 'La machine envoie une balle dès que la précédente est finie');
   if (intro) startIntro();
 }
@@ -149,7 +151,7 @@ function endPoint(d) {
     if (M.o.practice) { say(me ? 'Bien joué' : d.why === 'Point gagnant' ? 'Balle passée' : d.why, '', 1000); pauseAfter = 1.3; }
     else say(d.why === 'Point gagnant' ? (me ? 'Point gagnant' : 'Point ' + tag(M.p[1].d)) : d.why, sub, 2300);
     if (!M.o.practice) { const k = clamp((big ? .55 : .25) + d.rally / 22 + (d.res !== 'point' ? .35 : 0), .2, 1); cheer = k; snd.applause(k); if (d.close && !me) snd.ooh(); if (d.res === 'match' || d.res === 'set') buzz(120); }
-    A.insertAdjacentHTML('beforeend', '<button data-act="replay">Replay</button>'); plan(d);
+    A.insertAdjacentHTML('beforeend', '<button data-act="replay">Replay</button>'); plan(d); advise(d);
   }
   if (d.close) A.insertAdjacentHTML('beforeend', '<button data-act="close">Close Call</button>');
   if (d.kind !== 'let') A.insertAdjacentHTML('beforeend', '<button data-act="skip">Continuer</button>'); if (duel && d.kind === 'point') A.insertAdjacentHTML('beforeend', emoBar());
@@ -170,7 +172,7 @@ function nextPoint() {
   if (duel && M.score.winner < 0) { if (!duel.waiting) { duel.setReady(); $('#after').innerHTML = emoBar(); } return; } // the point starts when both are ready
   if (lesson) { if (lesson.done) return nextLesson(); $('#msg').classList.remove('on'); rec = []; markM.visible = false; if (M.score.winner >= 0) return startLesson(lesson.i, lesson.k); M.next(); return lessonTarget(); }
   if (drill) { if (drill.done) return drillEnd(); $('#msg').classList.remove('on'); if (!drill.D.n) M.level = pace(LEVELS[1], drill.pts); rec = []; markM.visible = false; M.next(); newTarget(); return board(); }
-  hideStats(); tv = null; life.kids.reset(); $('#after').innerHTML = ''; $('#msg').classList.remove('on'); markM.visible = false;
+  hideStats(); if (duel) hideTip(); tv = null; life.kids.reset(); $('#after').innerHTML = ''; $('#msg').classList.remove('on'); markM.visible = false;
   if (M.score.winner >= 0) { return results(); }
   rec = []; M.next(); board();
 }
@@ -204,6 +206,13 @@ function openClose() {
 }
 $('#replay').onpointerdown = () => { if (rp?.auto) endAuto(); else if (ccView && rp.shown) closeReplay(); };
 // ---- as on television: the finest points come back in slow motion, and the figures of the match between two games
+// ---- advice, between two points
+let tipT = 0, mentor = new Coach();
+const hideTip = () => { clearTimeout(tipT); $('#tip').classList.remove('on'); };
+function advise(d) {
+  if (!cfg.tips || M.o.practice || M.score.winner >= 0) return; const t = mentor.note(d, !tv && !(d.close && cfg.autoCC)); if (!t) return;
+  $('#tip').innerHTML = `${icon('aide')}<p>${t}</p>`; $('#tip').classList.add('on'); clearTimeout(tipT); tipT = setTimeout(hideTip, 5200); if (!duel) pauseAfter = Math.max(pauseAfter, 4.6);
+}
 let tv = null, hitAt = null, lastSlow = -9, sweep = null; const hideStats = () => { $('#stats').hidden = true; };
 /** A band sweeps the screen; fn is called while it covers everything. */
 const wipe = fn => { sweep = { t: 0, fn }; $('#wipe').hidden = false; };
@@ -247,7 +256,7 @@ function tickReplay(dt) {
 
 // ================================================================= menus
 let scr = '', back = null, tab = '', helpTab = '', dropAsk = false;
-const focusKey = b => b && ['go', 'set', 'inc', 'dec', 'help', 'inv', 'duels', 'drill', 'sk', 'opt'].filter(k => b.dataset[k]).map(k => `[data-${k}="${b.dataset[k]}"]`)[0];
+const focusKey = b => b && ['go', 'set', 'inc', 'dec', 'help', 'inv', 'duels', 'drill', 'sk', 'opt', 'cat', 'q', 'demo'].filter(k => b.dataset[k]).map(k => `[data-${k}="${b.dataset[k]}"]`)[0];
 function screen(html, onBack = null, cls = '') {
   const e = $('#screen'), same = html && scr === (cls || 'x'), y = e.querySelector('.pane,.full')?.scrollTop, was = same && focusKey($('#screen .nav')); scr = html ? cls || 'x' : ''; camOn = scr === 'cam'; back = onBack; e.innerHTML = html; e.classList.toggle('in', !same);
   if (same && y) e.querySelector('.pane,.full').scrollTop = y; // changing a setting keeps the place
@@ -280,7 +289,7 @@ function showcase(op = who(cfg.op), court = cfg.court) {
 }
 // A stroke on demand, with its ball: [kind, type, contact x, y, z] around the player.
 const SHOW = [['fh', 'top', .8, 1, -.38], ['bh', 'slice', -.78, .95, -.38], ['serve', 'flat', .22, 2.72, -.4], ['fh', 'flat', .8, 1.05, -.38], ['bh', 'top', -.78, 1, -.38]]; let demoS = null, showN = 0, idleT = 0;
-function showStroke(loud) { if (!M?.show || demoS) return; const [k, ty, x, y, z] = SHOW[showN++ % SHOW.length]; demoS = { k, ty, x, y, z, loud, i: menuCam === 22 ? 1 : 0, u: k === 'serve' ? -1.25 : -.75 }; tpts = []; idleT = 0; }
+function showStroke(loud, pick = null) { if (!M?.show || demoS && !pick) return; const [k, ty, x, y, z] = pick || SHOW[showN++ % SHOW.length]; demoS = { k, ty, x, y, z, loud, i: menuCam === 22 ? 1 : 0, u: k === 'serve' ? -1.25 : -.75 }; tpts = []; idleT = 0; }
 function tickShow(s, dt) {
   const D = demoS; s.b = [Math.sin(time * .5) * .8, 1.45, menuCam === 22 ? -8 : 8]; for (const p of s.p) p.toss = -2; ballM.visible = trail.visible = false;
   if (!D) { if ((idleT += dt) > 7 && tab === 'home') showStroke(false); return; }
@@ -291,13 +300,26 @@ function tickShow(s, dt) {
   if (!sv || t > 0) { s.b = [q.x + g * L[0], Math.max(.05, L[1]), q.z + g * L[2]]; ballM.visible = u < .55; trail.visible = u > 0 && u < .5; }
 }
 const STEP = { me: 9, op: 8, court: 5, fmt: 4, lvl: 4, sky: 6 };
-const OPT = { speed: ['Vitesse', ['Lente', 'Normale', 'Réelle']], timing: ['Frappe', ['Simple', 'Au timing'], ['Maintenez, le coup part au bon moment', 'Relâchez quand la balle arrive']], assist: ['Placement', ['Manuel', 'Assisté'], ['Vous courez vers la balle', 'Le joueur court si le stick est au repos']], mark: ['Repère de rebond', ['Non', 'Oui']], autoCC: ['Close Call auto', ['Non', 'Oui']], q: ['Graphismes', ['Fluide', 'Équilibré', 'Élevé']], cam: ['Caméra', ['Près', 'Dos', 'Ras', 'Épaule', 'Haut', 'TV']], fx: ['Effets', ['Coupés', 'Bas', 'Forts']], crowd: ['Public', ['Coupé', 'Bas', 'Fort']], vib: ['Vibrations', ['Non', 'Oui']], voice: ['Voix de l’arbitre', ['Non', 'Oui']], intro: ['Entrée des joueurs', ['Non', 'Oui']], sky: ['Moment', SKY, ['La lumière propre à chaque court', '', '', '', '', 'Change à chaque match']], tv: ['Ralentis et statistiques', ['Non', 'Oui']], mus: ['Musique des menus', ['Coupée', 'Basse', 'Forte']] };
-const optRow = k => { if (k === '+cam') return `<div class="line tune"><button class="mini" data-go="camset">${icon('opts')}Régler cette vue</button></div>`; const [n, v, h] = OPT[k]; const r = seg(k, n, v, cfg[k], h?.[cfg[k]]); return k === 'sky' ? r.replace('class="', 'class="whole ') : k === 'tv' || k === 'intro' ? r.replace('class="', 'class="half ') : r; };
+const OPT = { tips: ['Conseils en match', ['Non', 'Oui']], speed: ['Vitesse', ['Lente', 'Normale', 'Réelle']], timing: ['Frappe', ['Simple', 'Au timing'], ['Maintenez, le coup part au bon moment', 'Relâchez quand la balle arrive']], assist: ['Placement', ['Manuel', 'Assisté'], ['Vous courez vers la balle', 'Le joueur court si le stick est au repos']], mark: ['Repère de rebond', ['Non', 'Oui']], autoCC: ['Close Call auto', ['Non', 'Oui']], q: ['Graphismes', ['Fluide', 'Équilibré', 'Élevé']], cam: ['Caméra', ['Près', 'Dos', 'Ras', 'Épaule', 'Haut', 'TV']], fx: ['Effets', ['Coupés', 'Bas', 'Forts']], crowd: ['Public', ['Coupé', 'Bas', 'Fort']], vib: ['Vibrations', ['Non', 'Oui']], voice: ['Voix de l’arbitre', ['Non', 'Oui']], intro: ['Entrée des joueurs', ['Non', 'Oui']], sky: ['Moment', SKY, ['La lumière propre à chaque court', '', '', '', '', 'Change à chaque match']], tv: ['Ralentis et statistiques', ['Non', 'Oui']], mus: ['Musique des menus', ['Coupée', 'Basse', 'Forte']] };
+const optRow = k => { if (k === '+cam') return `<div class="line tune"><button class="mini" data-go="camset">${icon('opts')}Régler cette vue</button></div>`; const [n, v, h] = OPT[k]; const r = seg(k, n, v, cfg[k], h?.[cfg[k]]); return k === 'sky' ? r.replace('class="', 'class="whole ') : ['tv', 'intro', 'mark', 'tips'].includes(k) ? r.replace('class="', 'class="half ') : r; };
 // Settings by subject, so that none of them needs scrolling
-const THEMES = [['game', 'Jeu', ['speed', 'timing', 'assist', 'mark', 'autoCC']], ['img', 'Image', ['q', 'cam', 'sky', 'tv', 'intro', '+cam']], ['snd', 'Son', ['fx', 'crowd', 'mus', 'voice', 'vib']], ['cmd', 'Commandes']]; let optTab = 'game';
+const THEMES = [['game', 'Jeu', ['speed', 'timing', 'assist', 'mark', 'tips', 'autoCC']], ['img', 'Image', ['q', 'cam', 'sky', 'tv', 'intro', '+cam']], ['snd', 'Son', ['fx', 'crowd', 'mus', 'voice', 'vib']], ['cmd', 'Commandes']]; let optTab = 'game';
 const optBody = () => { const ks = THEMES.find(t => t[0] === optTab)[2]; if (ks) return `<div class="cols">${ks.map(optRow).join('')}</div>`; helpTab ||= inp.pad ? 'pad' : inp.touch ? 'touch' : 'keys'; return `<div class="helpbar">${helpTabs(helpTab)}${mode === 'pause' ? '' : `<button class="mini" data-go="learn">${icon('train')}Revoir les leçons</button>`}</div>${helpBody(helpTab)}`; };
 const optTabs = () => `<div class="seg tabs">${THEMES.map(([k, t]) => `<button data-opt="${k}" aria-pressed="${k === optTab}">${t}</button>`).join('')}</div>`;
 // The same settings open as a tab from the menus, and over the match from the pause.
+// ================================================================= help
+const guide = new Guide($('#guide'), () => snd.ui(true)); let cat = 'start', ques = '', demo = -1;
+const helpFor = { duo: 'duo', opts: 'set', prof: 'set', look: 'set' };
+function openHelp() { ques = ''; demo = -1; if (mode === 'pause') cat = 'shots'; else if (tab !== 'aide') cat = helpFor[tab] || 'start'; if (!cfg.aide) { cfg.aide = 1; save(); delete document.body.dataset.fresh; } aide(); }
+function aide() {
+  const halt = mode === 'pause', Q = ques && findQ(ques), C = HELP.find(c => c[0] === cat), dev = inp.pad ? 'pad' : inp.touch ? 'touch' : 'keys';
+  const act = [], b = (cls, attr, ic, t) => act.push(`<button class="${cls}" ${attr}>${ic ? icon(ic) : ''}<span>${t}</span></button>`);
+  if (Q) { if (Q.show && !halt) b('go', 'data-show="1"', 'aide', 'Montrez-moi'); if (Q.lesson !== undefined && !halt) b('go', `data-try="${Q.lesson}"`, 'train', 'M’entraîner'); if (Q.drill && !halt) b('go', `data-drill="${Q.drill}"`, 'train', 'M’entraîner'); if (Q.open) b('go', `data-go="${Q.open}"`, 'help', Q.openT); }
+  const body = Q ? `<h3 class="ask">${Q.q}</h3>${Q.demo ? `<div class="chips">${DEMOS.map((d, i) => `<button data-demo="${i}" aria-pressed="${i === demo}">${d[0]}</button>`).join('')}</div><p class="big">${demo < 0 ? halt ? 'Touchez un coup pour savoir quand le jouer.' : 'Touchez un coup : votre joueur vous le montre.' : DEMOS[demo][1]}</p>` : `<${answer(Q, dev).length > 1 ? 'ol' : 'ol class="one"'}>${answer(Q, dev).map(t => `<li>${t}</li>`).join('')}</ol>`}<div class="btns">${act.join('')}<button class="sec" data-q="">Autres questions</button></div>`
+    : `<div class="seg cats">${HELP.map(([k, t]) => `<button data-cat="${k}" aria-pressed="${k === cat}">${t}</button>`).join('')}</div><div class="qs">${C[2].map(q => `<button data-q="${q.id}"><span>${q.q}</span>${icon('right')}</button>`).join('')}</div>`;
+  if (halt) screen(`<div class="full aide"><h2><button class="bk" data-go="back" aria-label="Retour à la pause">${icon('left')}</button>Aide</h2>${body}</div>`, () => { if (ques) { ques = ''; aide(); } else { mode = 'play'; pause(); } }, 'pause-aide');
+  else { rivals(); showcase(); menuCam = 21; tabbed('aide', `<h2>Aide<button class="mini" data-go="visit">${icon('play')}Visite guidée</button></h2>${body}`, stage('me', cfg.me), 'aide'); if (ques) back = () => { ques = ''; aide(); }; }
+}
 function options() {
   if (mode === 'pause') screen(`<div class="full"><h2><button class="bk" data-go="back" aria-label="Retour à la pause">${icon('left')}</button>Réglages${optTabs()}</h2>${optBody()}</div>`, () => { mode = 'play'; pause(); }, 'pause-opts');
   else tabbed('opts', `<h2>Réglages${optTabs()}</h2>${optBody()}`, '', 'wide');
@@ -436,7 +458,7 @@ function netTell(now) {
 
 function pause() {
   if (mode !== 'play' || !human()) return; mode = 'pause'; $('#hud').hidden = true;
-  screen(`<div class="pane narrow"><h2>Pause</h2><button class="go" data-go="resume">${icon('play')}<span>Reprendre</span></button>${list([['opts', 'Réglages'], ['camset', 'Régler la caméra'], ['help', 'Commandes'], ...(M.o.practice && !drill && !lesson || duel || inCar ? [] : [['restart', lesson ? 'Recommencer la leçon' : tour && !drill ? 'Rejouer ce match' : 'Recommencer']]), lesson ? ['home', 'Quitter les leçons'] : drill ? ['train', 'Autres défis'] : inCar ? ['car', 'Quitter (carrière conservée)'] : ['home', tour ? 'Quitter (tournoi conservé)' : M.o.practice ? 'Terminer' : 'Quitter le match']])}</div>`, resume, 'pause');
+  screen(`<div class="pane narrow"><h2>Pause</h2><button class="go" data-go="resume">${icon('play')}<span>Reprendre</span></button>${list([['opts', 'Réglages'], ['camset', 'Régler la caméra'], ['aide', 'Aide'], ...(M.o.practice && !drill && !lesson || duel || inCar ? [] : [['restart', lesson ? 'Recommencer la leçon' : tour && !drill ? 'Rejouer ce match' : 'Recommencer']]), lesson ? ['home', 'Quitter les leçons'] : drill ? ['train', 'Autres défis'] : inCar ? ['car', 'Quitter (carrière conservée)'] : ['home', tour ? 'Quitter (tournoi conservé)' : M.o.practice ? 'Terminer' : 'Quitter le match']])}</div>`, resume, 'pause');
 }
 function resume() { screen(''); mode = 'play'; $('#hud').hidden = false; camSnap = true; }
 function results() {
@@ -618,12 +640,13 @@ const GO = {
   look: () => { if (tab !== 'look') lookFrom = tab; if (!cfg.kit) cfg.kit = { ...KIT, f: cfg.me < 8 ? cfg.me : KIT.f }; look(); }, lookok: () => back?.(), cupok: () => endCup(), dagain: () => startDrill(drill.D.id), dnext: () => startDrill(DRILLS[(DRILLS.indexOf(drill.D) + 1) % DRILLS.length].id),
   tdrop: () => { if (!dropAsk) { dropAsk = true; $('[data-go=tdrop]').textContent = 'Confirmer l’abandon'; return; } dropTour(); setup('tour'); },
   camset: () => camScreen(scr === 'pause' ? () => { mode = 'play'; pause(); } : options), camok: () => back?.(), camreset: () => { delete cfg.cams?.[cfg.cam]; save(); camScreen(); },
+  aide: openHelp, visit: () => { home(); guide.start(VISIT); },
   back: () => back?.(), resume, restart: () => lesson ? startLesson(lesson.i) : drill ? startDrill(drill.D.id) : tour ? playTour() : play(false), again: () => play(false),
 };
 const ACT = { cam: () => { cfg.cam = (cfg.cam + 1) % CAMS.length; save(); say(CAMS[cfg.cam].n, '', 700); }, pause, replay: () => openReplay(false), slow: () => openReplay(true), close: openClose, lskip: () => nextLesson(), skip: () => { if (M.phase === 'over') pauseAfter = 0; } };
 document.addEventListener('click', e => {
   snd.unlock(); const b = e.target.closest('button'); if (!b) return; const d = b.dataset; document.querySelectorAll('.nav').forEach(x => x.classList.remove('nav'));
-  if (d.go) { snd.ui(true); GO[d.go](); } else if (d.set) { const [k, v] = d.set.split(':'); set(k, +v); } else if (d.tn) { snd.ui(false); const [k, v] = d.tn.split(':'); stepTune(k, +v); } else if (d.camk) { cfg.cam = +d.camk; save(); snd.ui(false); camScreen(); } else if (d.key) key(d.key); else if (d.drill) { snd.ui(true); startDrill(d.drill); } else if (d.sk) { const c = loadCar(); snd.ui(car.train(c, d.sk)); saveCar(c); carSkills(); } else if (d.inv) { snd.ui(true); duelsOf = null; invite(+d.inv); } else if (d.duels) { snd.ui(true); duelsOf = +d.duels; forget = false; duoErr = ''; duoScreen(); } else if (d.em) sendEmo(+d.em); else if (d.help) { helpTab = d.help; snd.ui(false); options(); } else if (d.opt) { optTab = d.opt; snd.ui(false); options(); const p = $('#screen .pane,#screen .full'); p.scrollTop = 0; } else if (d.inc) change(d.inc, 1); else if (d.dec) change(d.dec, -1); else if (d.act) ACT[d.act](); else if (d.rp) rpDo(d.rp);
+  if (d.go) { snd.ui(true); GO[d.go](); } else if (d.set) { const [k, v] = d.set.split(':'); set(k, +v); } else if (d.tn) { snd.ui(false); const [k, v] = d.tn.split(':'); stepTune(k, +v); } else if (d.camk) { cfg.cam = +d.camk; save(); snd.ui(false); camScreen(); } else if (d.key) key(d.key); else if (d.drill) { snd.ui(true); startDrill(d.drill); } else if (d.sk) { const c = loadCar(); snd.ui(car.train(c, d.sk)); saveCar(c); carSkills(); } else if (d.inv) { snd.ui(true); duelsOf = null; invite(+d.inv); } else if (d.duels) { snd.ui(true); duelsOf = +d.duels; forget = false; duoErr = ''; duoScreen(); } else if (d.cat) { cat = d.cat; snd.ui(false); aide(); } else if (d.q !== undefined) { ques = d.q; demo = -1; snd.ui(!!ques); aide(); $('.aide').scrollTop = 0; } else if (d.demo) { demo = +d.demo; snd.ui(true); aide(); showStroke(true, DEMOS[demo][2]); } else if (d.show) { snd.ui(true); const Q = findQ(ques); home(); guide.start(Q.show); } else if (d.try) { snd.ui(true); startLesson(+d.try); } else if (d.em) sendEmo(+d.em); else if (d.help) { helpTab = d.help; snd.ui(false); options(); } else if (d.opt) { optTab = d.opt; snd.ui(false); options(); const p = $('#screen .pane,#screen .full'); p.scrollTop = 0; } else if (d.inc) change(d.inc, 1); else if (d.dec) change(d.dec, -1); else if (d.act) ACT[d.act](); else if (d.rp) rpDo(d.rp);
 });
 addEventListener('pointerdown', e => { snd.unlock(); if (e.pointerType === 'touch') inp.pad = false; }, true);
 
@@ -643,6 +666,7 @@ function nav(k) {
 }
 handlers.ui = (k, pad, stick) => {
   snd.unlock();
+  if (guide.on) { if (k === 'back') guide.stop(); else if (!stick && ['ok', 'right', 'down', 'rb'].includes(k)) guide.go(); return true; }
   if (mode === 'intro') { if (!stick) endIntro(); return true; }
   if (mode === 'replay' && rp?.auto) { if (!stick) endAuto(); return true; }
   if (mode === 'replay') { const m = { ok: 'play', back: 'quit', replay: 'quit', slow: 'quit', rb: 'slowmo', up: 'rup', down: 'rdown', left: 'cleft', right: 'cright', cam: 'cam' }[k]; if (!ccView && k === 'lb' && M.end.close) { rp = fr = null; mode = 'play'; openClose(); return true; } if (ccView) { if (rp.shown || k === 'back') closeReplay(); } else if (m && !stick) rpDo(m); return true; }
@@ -656,7 +680,7 @@ let padZoom = 0;
 handlers.press = t => { if (mode === 'replay') padZoom = t === 'lob' ? 1 : t === 'top' ? -1 : 0; if (mode !== 'play') return; if (t === 'smash?') { if (M.p[0].plan?.over) M.press(0, 'flat'); return; } M.press(0, t); };
 handlers.release = p => { padZoom = 0; if (mode === 'play') M.release(0, p); };
 window.__nativePause = () => { snd.suspend(); if (mode === 'play') pause(); }; window.__nativeResume = () => { snd.resume(); room?.wake(); bell?.wake(); };
-window.__nativeBack = () => { if (mode === 'intro') endIntro(); else if (mode === 'cup') endCup(); else if (mode === 'replay') closeReplay(); else if (mode === 'play') pause(); else back?.(); };
+window.__nativeBack = () => { if (guide.on) guide.stop(); else if (mode === 'intro') endIntro(); else if (mode === 'cup') endCup(); else if (mode === 'replay') closeReplay(); else if (mode === 'play') pause(); else back?.(); };
 document.addEventListener('visibilitychange', () => { if (document.hidden) window.__nativePause(); else window.__nativeResume(); });
 document.addEventListener('contextmenu', e => e.preventDefault());
 
@@ -669,7 +693,7 @@ function tick(dt) {
   if (picQ.size) takePics(); time += dt; poll(); const H = $('#hud'); H.classList.toggle('pad', inp.pad || !inp.touch && !window.__forceTouch);
   // Keep the frame rate: drop resolution first.
   if (dt > .024) { slowF++; fastF = 0; } else { fastF++; slowF = Math.max(0, slowF - .5); } if (slowF > 50 && scale > .6) { scale -= .12; slowF = 0; resize(); } else if (fastF > 1500 && scale < 1) { scale = Math.min(1, scale + .06); fastF = 0; resize(); }
-  tickWipe(dt); snd.music(mode === 'menu' || mode === 'results');
+  guide.tick(); tickWipe(dt); snd.music(mode === 'menu' || mode === 'results');
   if (mode === 'replay') tickReplay(dt);
   else if (M) {
     const run = mode === 'play' && !(duel && duel.stuck(performance.now()));
@@ -688,6 +712,6 @@ function tick(dt) {
   }
   cheer *= Math.exp(-dt * .55); venue?.tick(time, mode === 'play' || mode === 'replay' ? cheer : mode === 'results' ? .8 : mode === 'cup' ? 1 : mode === 'intro' ? .3 : Math.max(.1, cheer), ballM.position); if (!window.__skipDraw) gl.render(venue.scene, cam);
 }
-if (cfg.kit) { wear(); picQ.add(ME); } $('#intro').onpointerdown = endIntro;
+if (cfg.kit) { wear(); picQ.add(ME); } if (!cfg.aide) document.body.dataset.fresh = '1'; $('#intro').onpointerdown = endIntro;
 bindTouch(document); resize(); setVenue(COURTS[0].id); home(); applyVol(); listen(); requestAnimationFrame(frame);
-window.__game = { project: (x, y, z) => { const v = new T.Vector3(x, y, z).project(cam); return [(v.x + 1) / 2 * innerWidth, (1 - v.y) / 2 * innerHeight]; }, duoTest: n => { friends = ['duo-friends', 'duo-duels', 'duo-invite'].includes(n) ? [{ u: 'x', n: 'Maximilienne', p: 4 }, { u: 'y', n: 'Léo', p: 1 }] : []; duelsOf = n === 'duo-duels' ? 0 : null; inv = null; localStorage.setItem('ldf.duo', '{"x":{"w":12,"l":9}}'); localStorage.setItem('ldf.hist', JSON.stringify(Array.from({ length: 9 }, (_, i) => ({ t: 1.76e12 - i * 9e7, u: 'x', w: i < 3 ? 1 : 0, sc: i % 2 ? '4-2' : '6-4  3-6  7-5', c: i % 5, top: [198, 204], ace: [2, 1], long: 17 })))); duo = { friends: '', duels: '', invite: 'host' }[n.slice(4)] ?? n.slice(4); if (n === 'duo-invite') { inv = friends[0]; invS = 'away'; } duel = null; foe = { v: PROTO, n: 'Maximilienne', p: 4, rd: true, id: 0 }; typed = '482'; duoErr = duo ? '' : ERR.noway; room = duo === 'host' || duo === 'lobby' ? { code: '482913', state: duo === 'host' ? 'open' : 'linked', host: true, linked: duo === 'lobby', close() { }, send() { } } : null; if (cfg.me === 4) cfg.me = 0; duoScreen(); }, results, get net() { return { friends, inv, invS, ask, bell, myId, room, foe, duel, duo, rtt }; }, get tab() { return tab; }, get tv() { return { tv, rp, wp: !!sweep, stats: !$('#stats').hidden }; }, life, plan, music: snd.musicState, get venue() { return venue; }, snd, get drill() { return drill; }, get lesson() { return lesson; }, startLesson, profile, get career() { return loadCar(); }, results, startDrill, next: () => nextPoint(), carScreen, ceremony, endIntro, who, recap, get shown() { return demoS; }, get M() { return M; }, get mode() { return mode; }, get men() { return men; }, cfg, tick, play, setup, view: (p, t, f, k = 0) => { for (let i = 0; i < 60; i++) venue.tick(time, k, ballM.position); if (cam.view?.enabled) cam.clearViewOffset(); cam.position.set(...p); cam.fov = f; cam.near = .05; cam.updateProjectionMatrix(); cam.lookAt(...t); gl.render(venue.scene, cam); }, info: () => gl.info.render, home, openReplay, openClose, side: (k = 1) => { const x = men[0].root.position.x; cam.position.set(x + 1.1 * k, 1.3, 8.2); cam.lookAt(x, .95, 12.4); cam.fov = 44; cam.updateProjectionMatrix(); gl.render(venue.scene, cam); }, info: () => gl.info.render, get camera() { return { p: cam.position.toArray(), fov: cam.fov, near: cam.near, fr, rp, tune: cm.tuneOf(cfg.cams, cfg.cam), on: camOn }; }, camScreen, camOpen, setCam: k => { cfg.cam = k; camSnap = true; }, PLAYERS };
+window.__game = { guide, advise, project: (x, y, z) => { const v = new T.Vector3(x, y, z).project(cam); return [(v.x + 1) / 2 * innerWidth, (1 - v.y) / 2 * innerHeight]; }, duoTest: n => { friends = ['duo-friends', 'duo-duels', 'duo-invite'].includes(n) ? [{ u: 'x', n: 'Maximilienne', p: 4 }, { u: 'y', n: 'Léo', p: 1 }] : []; duelsOf = n === 'duo-duels' ? 0 : null; inv = null; localStorage.setItem('ldf.duo', '{"x":{"w":12,"l":9}}'); localStorage.setItem('ldf.hist', JSON.stringify(Array.from({ length: 9 }, (_, i) => ({ t: 1.76e12 - i * 9e7, u: 'x', w: i < 3 ? 1 : 0, sc: i % 2 ? '4-2' : '6-4  3-6  7-5', c: i % 5, top: [198, 204], ace: [2, 1], long: 17 })))); duo = { friends: '', duels: '', invite: 'host' }[n.slice(4)] ?? n.slice(4); if (n === 'duo-invite') { inv = friends[0]; invS = 'away'; } duel = null; foe = { v: PROTO, n: 'Maximilienne', p: 4, rd: true, id: 0 }; typed = '482'; duoErr = duo ? '' : ERR.noway; room = duo === 'host' || duo === 'lobby' ? { code: '482913', state: duo === 'host' ? 'open' : 'linked', host: true, linked: duo === 'lobby', close() { }, send() { } } : null; if (cfg.me === 4) cfg.me = 0; duoScreen(); }, results, get net() { return { friends, inv, invS, ask, bell, myId, room, foe, duel, duo, rtt }; }, get tab() { return tab; }, get tv() { return { tv, rp, wp: !!sweep, stats: !$('#stats').hidden }; }, life, plan, music: snd.musicState, get venue() { return venue; }, snd, get drill() { return drill; }, get lesson() { return lesson; }, startLesson, profile, get career() { return loadCar(); }, results, startDrill, next: () => nextPoint(), carScreen, ceremony, endIntro, who, recap, get shown() { return demoS; }, get M() { return M; }, get mode() { return mode; }, get men() { return men; }, cfg, tick, play, setup, view: (p, t, f, k = 0) => { for (let i = 0; i < 60; i++) venue.tick(time, k, ballM.position); if (cam.view?.enabled) cam.clearViewOffset(); cam.position.set(...p); cam.fov = f; cam.near = .05; cam.updateProjectionMatrix(); cam.lookAt(...t); gl.render(venue.scene, cam); }, info: () => gl.info.render, home, openReplay, openClose, side: (k = 1) => { const x = men[0].root.position.x; cam.position.set(x + 1.1 * k, 1.3, 8.2); cam.lookAt(x, .95, 12.4); cam.fov = 44; cam.updateProjectionMatrix(); gl.render(venue.scene, cam); }, info: () => gl.info.render, get camera() { return { p: cam.position.toArray(), fov: cam.fov, near: cam.near, fr, rp, tune: cm.tuneOf(cfg.cams, cfg.cam), on: camOn }; }, camScreen, camOpen, setCam: k => { cfg.cam = k; camSnap = true; }, PLAYERS };

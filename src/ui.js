@@ -11,10 +11,11 @@ const I = {
   prof: 'M12 3a4.500 4.500 0 1 1 0 9 4.500 4.500 0 0 1 0-9zM3.500 21v-2c0-3.300 3.800-5 8.500-5s8.500 1.700 8.500 5v2z',
   help: 'M7 7h10a5 5 0 0 1 4.900 6l-.8 4a2.600 2.600 0 0 1-4.500 1.200L14.500 16h-5l-2.100 2.200A2.600 2.600 0 0 1 2.900 17l-.8-4A5 5 0 0 1 7 7zm0 2.500v1.500H5.500v1.800H7v1.500h1.800v-1.500h1.500V11H8.800V9.500zm9.200 0a1.200 1.200 0 1 0 0 2.400 1.200 1.200 0 0 0 0-2.400zm-1.800 2.600a1.200 1.200 0 1 0 0 2.400 1.200 1.200 0 0 0 0-2.400z',
   opts: 'M4 6h8.200a3 3 0 0 1 5.600 0H20v2h-2.200a3 3 0 0 1-5.600 0H4zm0 10h2.200a3 3 0 0 1 5.600 0H20v2h-8.200a3 3 0 0 1-5.600 0H4z',
+  aide: 'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 2.200a7.800 7.800 0 1 1 0 15.600 7.800 7.800 0 0 1 0-15.600zM10.900 15.300h2.200v2.200h-2.200zM12 6.300c-2.200 0-3.700 1.300-3.800 3.400h2.200c.1-.9.700-1.400 1.600-1.400s1.500.5 1.500 1.300c0 .7-.4 1.100-1.200 1.600-1 .7-1.500 1.400-1.400 2.700v.4h2.100v-.3c0-.7.3-1.100 1.200-1.700 1-.6 1.600-1.500 1.600-2.700 0-2-1.500-3.300-3.800-3.300z',
   play: 'M7 4v16l13-8z', left: 'M15 4 7 12l8 8 1.800-1.800L10.600 12l6.200-6.200z', right: 'M9 4l8 8-8 8-1.800-1.800L13.400 12 7.200 5.800z', edit: 'M4 16.500V20h3.500L18 9.500 14.500 6zM20.400 7.100a1 1 0 0 0 0-1.400l-2.100-2.100a1 1 0 0 0-1.400 0L15.400 5 19 8.600z',
 };
 export const icon = n => `<svg viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="${I[n]}"/></svg>`;
-export const TABS = [['home', 'Accueil'], ['play', 'Jouer'], ['duo', 'En ligne'], ['prof', 'Mon joueur'], ['opts', 'Réglages']];
+export const TABS = [['home', 'Accueil'], ['play', 'Jouer'], ['duo', 'En ligne'], ['prof', 'Mon joueur'], ['opts', 'Réglages'], ['aide', 'Aide']];
 // Four ways to play share one tab, and so do the two sides of my player.
 export const PLAYS = [['quick', 'Match'], ['car', 'Carrière'], ['tour', 'Tournoi'], ['train', 'Entraînement']], MINE = [['prof', 'Profil'], ['look', 'Apparence']];
 export const tabOf = k => PLAYS.some(p => p[0] === k) ? 'play' : k === 'look' ? 'prof' : k;

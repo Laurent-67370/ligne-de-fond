@@ -1,0 +1,82 @@
+// The help: questions and answers, the light that shows where things are, and the advice given during a match.
+const tab = (k, t) => ({ sel: `.rail [data-go=${k}]`, t, tap: true }), hub = (k, t) => ({ sel: `.hub [data-go=${k}]`, t, tap: true }), page = (k, t) => ({ sel: `[data-opt=${k}]`, t, tap: true });
+const row = (k, t) => ({ sel: `.line:has([data-set^="${k}:"])`, t }), at = (sel, t) => ({ sel, t });
+const quick = [tab('play', 'Touchez « Jouer ».'), hub('quick', 'Puis « Match ».')], img = [tab('opts', 'Touchez « Réglages ».'), page('img', 'Puis « Image ».')], game = [tab('opts', 'Touchez « Réglages ».'), page('game', 'Puis « Jeu ».')];
+export const VISIT = [
+  at('.hero .go', 'Ce bouton lance tout de suite un match avec vos derniers choix.'), at('.who', 'Changez de joueur avec les flèches. Touchez-le au-dessus : il joue un coup !'),
+  at('.rail [data-go=play]', 'Match, carrière, tournoi et entraînement sont réunis ici.'), at('.rail [data-go=duo]', 'Jouez contre un ami, chacun sur son téléphone.'),
+  at('.rail [data-go=prof]', 'Vos victoires, vos records, et votre propre joueur à créer.'), at('.rail [data-go=opts]', 'Difficulté des frappes, image, son et commandes.'), at('.rail [data-go=aide]', 'Une question ? Revenez ici quand vous voulez.')];
+// a: the answer, by device when it differs. show: where to touch. lesson, drill: something to try on the court.
+export const HELP = [
+  ['start', 'Débuter', [
+    { id: 'base', q: 'Comment me déplacer et frapper ?', a: { touch: ['Pouce gauche : glissez pour courir.', 'Pouce droit : maintenez Lifté quand la balle arrive. Le coup part au bon moment.', 'Pendant l’appui, le pouce gauche vise.'], pad: ['Stick gauche : courir.', 'Maintenez X quand la balle arrive. Le coup part au bon moment.', 'Pendant l’appui, le stick vise.'], keys: ['Flèches : courir.', 'Maintenez J quand la balle arrive. Le coup part au bon moment.', 'Pendant l’appui, les flèches visent.'] }, lesson: 0 },
+    { id: 'score', q: 'Comment compte-t-on les points ?', a: ['15, 30, 40, puis le jeu. À 40 partout, il faut deux points d’avance.', 'Un set se gagne en 6 jeux avec deux d’avance, ou en 4 jeux au format court.', 'Tie-break : le premier à 7 points, avec deux d’avance.'], show: [...quick, row('fmt', 'Choisissez ici la longueur du match.')] },
+    { id: 'level', q: 'L’adversaire est trop fort ou trop faible', a: ['Changez le niveau avant le match.', 'Vous pouvez aussi ralentir le jeu dans Réglages, Jeu, Vitesse.'], show: [...quick, row('lvl', 'Touchez le niveau qui vous convient.')] },
+    { id: 'keys', q: 'Où sont tous les boutons ?', a: ['La liste complète, pour l’écran tactile, la manette et le clavier, est dans Réglages, Commandes.'], open: 'help', openT: 'Voir les commandes' }]],
+  ['shots', 'Mes coups', [
+    { id: 'which', q: 'À quoi sert chaque coup ?', demo: true },
+    { id: 'out', q: 'Mes balles sortent', a: ['Maintenez moins longtemps : une frappe douce est plus précise.', 'Visez moins près des lignes.', 'Placez-vous tôt : frapper en pleine course ou à bout de bras fait rater.'], drill: 'long' },
+    { id: 'net', q: 'Mes balles finissent dans le filet', a: ['Jouez Lifté : la balle passe bien plus haut au-dessus du filet qu’avec À plat ou Slicé.', 'Sur une balle très basse, frappez moins fort ou jouez un lob.'], lesson: 1 },
+    { id: 'late', q: 'J’arrive trop tard sur la balle', a: { touch: ['Poussez le pouce plus loin : le joueur sprinte.', 'Après chaque frappe, revenez vers le milieu.', 'Vous pouvez aussi ralentir le jeu.'], pad: ['Maintenez LT pour sprinter.', 'Après chaque frappe, revenez vers le milieu.', 'Vous pouvez aussi ralentir le jeu.'], keys: ['Maintenez Maj pour sprinter.', 'Après chaque frappe, revenez vers le milieu.', 'Vous pouvez aussi ralentir le jeu.'] }, show: [...game, row('speed', 'Essayez « Lente » pour prendre vos repères.')] },
+    { id: 'serve', q: 'Je rate mes services', a: ['Maintenez un coup : la jauge monte.', 'Relâchez quand elle atteint le repère.', 'Trop tôt ou trop tard, la balle part moins bien.'], lesson: 4 }]],
+  ['duo', 'À distance', [
+    { id: 'invite', q: 'Comment inviter un ami ?', a: ['Créez une partie : vous recevez un code à six chiffres.', 'Envoyez-le par message et gardez le jeu ouvert.', 'La fois suivante, un seul bouton suffit, sans code.'], show: [tab('duo', 'Touchez « En ligne ».'), at('[data-go=nhost]', 'Ce bouton crée la partie et vous donne le code.')] },
+    { id: 'join', q: 'J’ai reçu un code, que faire ?', a: ['Ouvrez « En ligne », puis « Rejoindre ».', 'Tapez les six chiffres.', 'Choisissez votre joueur et touchez « Je suis prêt ».'], show: [tab('duo', 'Touchez « En ligne ».'), at('[data-go=ntype]', 'Touchez ici pour taper le code.')] },
+    { id: 'link', q: 'La connexion ne se fait pas', a: ['Gardez le jeu ouvert à l’écran sur les deux téléphones.', 'Installez la même version des deux côtés : elle est écrite sur l’accueil.', 'Essayez en Wi-Fi : certains réseaux mobiles bloquent la liaison.'] }]],
+  ['set', 'Régler', [
+    { id: 'cam', q: 'Changer l’angle de vue', a: { touch: ['Pendant un match, touchez le bouton caméra. Un appui long permet de la régler.', 'Six vues sont proposées dans les réglages.'], pad: ['Pendant un match, la croix change de vue.', 'Six vues sont proposées dans les réglages.'], keys: ['Pendant un match, la touche C change de vue.', 'Six vues sont proposées dans les réglages.'] }, show: [...img, row('cam', 'Touchez la vue que vous préférez.')] },
+    { id: 'slow', q: 'Le jeu saccade', a: ['Choisissez les graphismes « Fluide ».', 'Fermez aussi les autres applications ouvertes.'], show: [...img, row('q', 'Touchez « Fluide ».')] },
+    { id: 'sound', q: 'Régler le son, la musique ou la voix', a: ['Effets, public, musique et voix de l’arbitre se règlent séparément.'], show: [tab('opts', 'Touchez « Réglages ».'), page('snd', 'Puis « Son ».'), row('mus', 'La musique se règle ici, les autres sons juste à côté.')] },
+    { id: 'me', q: 'Créer mon joueur', a: ['Choisissez le visage, les cheveux, la tenue et la raquette.', 'Votre ami le verra aussi en ligne.'], show: [tab('prof', 'Touchez « Mon joueur ».'), { sel: '.hub [data-go=look]', t: 'Puis « Apparence ».', tap: true }, at('.line:has([data-set^="k_f:"])', 'Commencez par le visage, puis descendez.')] },
+    { id: 'tips', q: 'Couper les conseils ou les ralentis', a: ['Les conseils en match sont dans Réglages, Jeu.', 'Les ralentis et les statistiques sont dans Réglages, Image.'], show: [...game, row('tips', 'Choisissez « Non » pour ne plus voir de conseils.')] }]],
+];
+export const findQ = id => HELP.flatMap(c => c[2]).find(q => q.id === id);
+export const answer = (q, dev) => Array.isArray(q.a) ? q.a : q.a[dev];
+// The strokes, shown by the 3D player: name, what for, and [kind, type, x, y, z] of the contact.
+export const DEMOS = [
+  ['Lifté', 'Le coup sûr. La balle passe haut au-dessus du filet, puis plonge.', ['fh', 'top', .8, 1, -.38]], ['À plat', 'Le plus rapide, mais il passe près du filet. Pour finir le point.', ['fh', 'flat', .8, 1.05, -.38]],
+  ['Slicé', 'La balle flotte et rebondit bas. Pour se donner du temps.', ['bh', 'slice', -.78, .95, -.38]], ['Lob', 'Très haut, par-dessus un adversaire monté au filet.', ['fh', 'lob', .8, .9, -.38]],
+  ['Amortie', 'Tout près du filet, quand l’adversaire est loin derrière.', ['bh', 'drop', -.78, .9, -.38]], ['Service', 'Relâchez quand la jauge atteint le repère.', ['serve', 'flat', .22, 2.72, -.4]]];
+
+// ---- the light: darkens the screen except for one place, with a bubble that explains it
+export class Guide {
+  constructor(root, sound) { this.root = root; this.sound = sound; this.steps = null; root.addEventListener('click', e => this.#click(e)); }
+  get on() { return !!this.steps; }
+  start(steps) { this.steps = steps; this.i = -1; this.root.hidden = false; this.next(); }
+  stop() { this.steps = null; this.root.hidden = true; this.root.innerHTML = ''; }
+  next() {
+    if (++this.i >= this.steps.length) return this.stop(); const S = this.steps[this.i], n = this.steps.length, last = this.i === n - 1; this.miss = 0; this.key = '';
+    this.root.innerHTML = `<div class="hole"></div><div class="say" role="dialog" aria-live="polite"><p>${S.t}</p><div><small>${this.i + 1} sur ${n}</small>${last ? '' : '<button data-g="stop">Fermer</button>'}<button class="yes" data-g="next">${last ? 'Compris' : 'Suivant'}</button></div></div>`;
+    document.querySelector(S.sel)?.scrollIntoView({ block: 'center' }); this.tick();
+  }
+  // Going on does what the step asks for, so that the next place is on the screen.
+  go() { const S = this.steps[this.i]; this.sound(); if (S.tap) document.querySelector(S.sel)?.click(); if (this.steps) this.next(); }
+  #click(e) {
+    const g = e.target.closest('[data-g]')?.dataset.g; if (g === 'stop') return this.stop(); if (g) return this.go(); if (e.target.closest('.say')) return;
+    const r = this.root.firstElementChild.getBoundingClientRect(), { clientX: x, clientY: y } = e; if (x < r.left || x > r.right || y < r.top || y > r.bottom) return;
+    if (this.steps[this.i].tap || this.i < this.steps.length - 1) return this.go(); this.stop(); document.elementFromPoint(x, y)?.closest('button')?.click(); // the last place answers for real
+  }
+  // Follows its target: menus slide in, and may be drawn again at any time.
+  tick() {
+    if (!this.steps) return; const el = document.querySelector('#screen ' + this.steps[this.i].sel); if (!el) { if (++this.miss > 20) this.stop(); return; } this.miss = 0;
+    const r = el.getBoundingClientRect(), W = innerWidth, H = innerHeight, k = [r.left, r.top, r.right, r.bottom, W, H].map(Math.round).join(); if (k === this.key) return; this.key = k;
+    const [hole, say] = this.root.children, l = Math.max(3, r.left - 5), t = Math.max(3, r.top - 5), R = Math.min(W - 3, r.right + 5), B = Math.min(H - 3, r.bottom + 5); hole.style.cssText = `left:${l}px;top:${t}px;width:${R - l}px;height:${B - t}px`;
+    const w = say.offsetWidth, h = say.offsetHeight, g = 12, mx = (l + R) / 2, my = (t + B) / 2, fit = (v, s, m) => Math.max(8, Math.min(m - s - 8, v));
+    const spot = [[W - R - g - w, R + g, fit(my - h / 2, h, H)], [l - g - w, l - g - w, fit(my - h / 2, h, H)], [H - B - g - h, fit(mx - w / 2, w, W), B + g], [t - g - h, fit(mx - w / 2, w, W), t - g - h]].find(s => s[0] >= 6) || [0, fit(mx - w / 2, w, W), H - h - 8];
+    say.style.left = spot[1] + 'px'; say.style.top = spot[2] + 'px';
+  }
+}
+
+// ---- advice during a match, when the same mistake comes back. Each one is given once a match.
+const TIPS = {
+  Faute: [2, 'Vos balles sortent : maintenez moins longtemps et visez moins près des lignes.'], Filet: [2, 'Encore le filet : jouez Lifté, la balle passe plus haut.'],
+  'Double faute': [2, 'Au service, relâchez juste quand la jauge atteint le repère.'], 'Point gagnant': [3, 'Après chaque frappe, revenez vers le milieu du court.'],
+};
+export class Coach {
+  constructor() { this.n = {}; this.said = new Set(); this.wait = 0; }
+  // d: the end of a point, free: whether there is room on the screen. Returns a sentence, or nothing.
+  note(d, free = true) {
+    this.wait--; const T = d.w === 1 && TIPS[d.why]; if (!T) return ''; this.n[d.why] = (this.n[d.why] || 0) + 1;
+    if (!free || this.wait > 0 || this.said.has(d.why) || this.n[d.why] < T[0]) return ''; this.said.add(d.why); this.wait = 4; return T[1];
+  }
+}

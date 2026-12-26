@@ -95,3 +95,9 @@ Calculs dans `src/camera.js`, contrôle avec `node tools/camera.mjs <dossier>`.
 - **Télévision** : ralenti automatique sur les plus beaux points (jamais en ligne), statistiques entre les jeux. Un réglage coupe les deux.
 - **Musique des menus** (`src/audio.js`) : composée à la volée, muette pendant les matchs.
 - Contrôle : `node tools/tv.mjs <dossier> [sky|life|tv]`.
+
+## Aide
+
+- `src/guide.js` : les questions et leurs réponses (`HELP`), la visite guidée (`VISIT`), la lumière qui montre où toucher (`Guide`) et les conseils donnés entre deux points quand une même faute revient (`Coach`).
+- Une question peut mener à l'endroit concerné (`show`), à une leçon (`lesson`) ou à un défi (`drill`). En pause, l'aide ne quitte jamais le match.
+- Contrôle : `node tools/aide.mjs <dossier> [0-2]` suit toutes les questions, sur trois tailles d'écran.
