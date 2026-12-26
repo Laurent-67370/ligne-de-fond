@@ -159,11 +159,11 @@ function tickReplay(dt) {
 
 // ================================================================= menus
 let scr = '', back = null;
-function screen(html, onBack = null, cls = '') { scr = html ? cls || 'x' : ''; back = onBack; $('#screen').innerHTML = html; if (html && inp.pad) $('#screen button')?.classList.add('nav'); }
+function screen(html, onBack = null, cls = '') { scr = html ? cls || 'x' : ''; back = onBack; const e = $('#screen'), t0 = e.querySelector('h2')?.textContent, y = e.firstElementChild?.scrollTop; e.innerHTML = html; if (y && t0 === e.querySelector('h2')?.textContent) e.firstElementChild.scrollTop = y; /* changing a setting keeps the place */ if (html && inp.pad) $('#screen button')?.classList.add('nav'); }
 const list = a => `<div class="list">${a.map(([k, t, s]) => `<button data-go="${k}"><span>${t}</span>${s ? `<small>${s}</small>` : ''}</button>`).join('')}</div>`;
 function home() {
   mode = 'menu'; menuCam = 20; tour = null; $('#hud').hidden = true; $('#replay').hidden = true; if (!M?.demo) demo(); const t = loadTour();
-  screen(`<div class="side"><h1>Ligne<br>de Fond</h1><p class="lead">Simulation de tennis</p>${list([['quick', 'Match', 'Joueur, court, format'], ['tour', 'Tournoi', t ? 'En cours : ' + ROUNDS[t.r].toLowerCase() : 'Quart, demi, finale'], ['train', 'Entraînement', 'Machine à balles'], ['help', 'Commandes', ''], ['opts', 'Options', '']])}</div>`, () => nat?.quit?.(), 'home');
+  screen(`<div class="side"><h1>Ligne<br> de Fond</h1><p class="lead">Simulation de tennis</p>${list([['quick', 'Match', 'Joueur, court, format'], ['tour', 'Tournoi', t ? 'En cours : ' + ROUNDS[t.r].toLowerCase() : 'Quart, demi, finale'], ['train', 'Entraînement', 'Machine à balles'], ['help', 'Commandes', ''], ['opts', 'Options', '']])}</div>`, () => nat?.quit?.(), 'home');
 }
 const bars = p => `<div class="bars">${[['Vitesse', p.spd], ['Puissance', p.pow], ['Précision', p.prec], ['Service', p.srv], ['Toucher', p.tch]].map(([n, v]) => `<span>${n}</span><i style="--v:${v * 100}%"></i>`).join('')}</div>`;
 const row = (k, n, v, s = '') => `<div class="row"><span>${n}</span><div><button class="arr" data-dec="${k}" aria-label="${n} : précédent">‹</button><b>${v}${s ? `<small>${s}</small>` : ''}</b><button class="arr" data-inc="${k}" aria-label="${n} : suivant">›</button></div></div>`;
