@@ -80,3 +80,10 @@ The data used in this project was obtained from mocap.cs.cmu.edu. The database w
 - **En replay :** caméra libre (glisser, pincer, glisser à deux doigts ; stick droit, X et Y à la manette), cible au choix, quatre vitesses, avance image par image.
 
 Calculs dans `src/camera.js`, contrôle avec `node tools/camera.mjs <dossier>`.
+
+## Menus, leçons et profil
+
+- Cinq onglets : Accueil, Jouer (match, carrière, tournoi, entraînement ; le dernier mode choisi est retenu), En ligne, Mon joueur (profil, apparence), Réglages (jeu, image, son, commandes).
+- `src/lessons.js` : les cinq leçons de prise en main, proposées à l'accueil tant qu'aucun match n'a été joué, puis dans Entraînement et dans Réglages, Commandes.
+- Profil : bilan et records de tous les modes (`ldf.rec`), derniers matchs (`ldf.last`).
+- Test : `node tools/lessons.mjs <dossier>`.
