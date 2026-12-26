@@ -118,17 +118,52 @@ function boards(g, hx, hz, col, words, glow) {
   }
   plain.dispose();
 }
+// Foliage: a canvas of leaves with real transparency. Clear pixels keep a leaf colour so that no dark rim shows.
+let leafT = null;
+function leafTexture() {
+  if (leafT) return leafT; const N = 256, [cv, x] = canvas(N, N); x.clearRect(0, 0, N, N);
+  for (let i = 0; i < 210; i++) { const a = rnd() * 6.283, d = Math.sqrt(rnd()) * 98, l = rr(9, 17), k = 95 + i / 210 * 125 + rr(-22, 22); x.save(); x.translate(128 + Math.cos(a) * d, 128 + Math.sin(a) * d); x.rotate(a + rr(-1.1, 1.1)); x.fillStyle = `rgb(${k * .93 | 0},${k | 0},${k * .7 | 0})`; x.beginPath(); x.moveTo(-l, 0); x.quadraticCurveTo(0, -l * .72, l, 0); x.quadraticCurveTo(0, l * .72, -l, 0); x.fill(); x.strokeStyle = 'rgba(255,255,220,.22)'; x.lineWidth = 1; x.beginPath(); x.moveTo(-l, 0); x.lineTo(l * .8, 0); x.stroke(); x.restore(); }
+  const d = x.getImageData(0, 0, N, N).data, o = new Uint8Array(d); for (let i = 0; i < o.length; i += 4) if (o[i + 3] < 128) { o[i] = 125; o[i + 1] = 134; o[i + 2] = 94; }
+  leafT = new T.DataTexture(o, N, N); leafT.colorSpace = T.SRGBColorSpace; leafT.generateMipmaps = true; leafT.minFilter = T.LinearMipmapLinearFilter; leafT.magFilter = T.LinearFilter; leafT.anisotropy = 4; leafT.needsUpdate = true; return leafT;
+}
+// One tree of height 1: leaf cards spread over a few clumps, lit as volumes, on a trunk with branches.
+function treeShape(kind, cards) {
+  const pop = kind === 'poplar', cl = [], P = [], N = [], U = [], C = [], v = new T.Vector3(), n = new T.Vector3(), a = new T.Vector3(), b = new T.Vector3(), mid = new T.Vector3(0, pop ? .55 : .64, 0);
+  if (pop) for (let i = 0; i < 15; i++) { const u = i / 14; cl.push([rr(-.012, .012), .15 + u * .76, rr(-.012, .012), .02 + .07 * Math.pow(Math.sin(Math.PI * Math.pow(.12 + u * .85, .75)), .8)]); }
+  else { cl.push([0, .68, 0, .2]); for (let i = 0; i < 7; i++) { const t = i * 2.4 + rr(-.3, .3), r = rr(.15, .22); cl.push([Math.cos(t) * r, rr(.4, .76), Math.sin(t) * r, rr(.13, .18)]); } }
+  for (let i = 0; i < cards; i++) {
+    const q = cl[i % cl.length], y = rr(-.75, 1), t = rnd() * 6.283, w = Math.sqrt(1 - y * y); n.set(Math.cos(t) * w, y, Math.sin(t) * w); v.set(q[0], q[1], q[2]).addScaledVector(n, q[3] * rr(.62, 1)); const s = (pop ? .026 + q[3] * .3 : .092) * rr(.8, 1.25);
+    a.set(rr(-1, 1), rr(-1, 1), rr(-1, 1)).cross(n).normalize(); b.copy(n).add(new T.Vector3(rr(-.6, .6), rr(-.6, .6), rr(-.6, .6))).normalize().cross(a).normalize();
+    const out = v.clone().sub(mid).normalize(), nn = n.clone().multiplyScalar(.6).add(out).normalize(), ao = Math.min(1, .5 + .5 * Math.min(1, v.distanceTo(mid) / .3)) * (.72 + .28 * Math.max(0, Math.min(1, (v.y - .35) / .45))) * rr(.86, 1.12);
+    for (const [k, l] of [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]]) { P.push(v.x + (a.x * k + b.x * l) * s, v.y + (a.y * k + b.y * l) * s, v.z + (a.z * k + b.z * l) * s); N.push(nn.x, nn.y, nn.z); U.push(k * .5 + .5, l * .5 + .5); C.push(ao, ao, ao * .94); }
+  }
+  const leaf = new T.BufferGeometry(); for (const [k, d, z] of [['position', P, 3], ['normal', N, 3], ['uv', U, 2], ['color', C, 3]]) leaf.setAttribute(k, new T.Float32BufferAttribute(d, z));
+  const W = [], WN = [], WU = [], limb = (p, q, r0, r1) => { const h = p.distanceTo(q), c = new T.CylinderGeometry(r1, r0, h, 7, 1, true).toNonIndexed(); c.applyMatrix4(new T.Matrix4().compose(p.clone().lerp(q, .5), new T.Quaternion().setFromUnitVectors(new T.Vector3(0, 1, 0), q.clone().sub(p).normalize()), new T.Vector3(1, 1, 1))); W.push(...c.attributes.position.array); WN.push(...c.attributes.normal.array); WU.push(...c.attributes.uv.array); c.dispose(); };
+  const top = new T.Vector3(.01, pop ? .8 : .5, 0); limb(new T.Vector3(0, -.01, 0), new T.Vector3(.004, .06, 0), pop ? .018 : .034, pop ? .014 : .023); limb(new T.Vector3(.004, .06, 0), top, pop ? .014 : .023, pop ? .004 : .013); if (!pop) for (const q of cl.slice(1, 7)) limb(new T.Vector3(.008, rr(.3, .46), 0), new T.Vector3(q[0], q[1], q[2]), .011, .004);
+  const wood = new T.BufferGeometry(); wood.setAttribute('position', new T.Float32BufferAttribute(W, 3)); wood.setAttribute('normal', new T.Float32BufferAttribute(WN, 3)); wood.setAttribute('uv', new T.Float32BufferAttribute(WU, 2)); return [leaf, wood];
+}
+function barkTexture() { const [cv, x] = canvas(64, 128); x.fillStyle = '#8d8478'; x.fillRect(0, 0, 64, 128); for (let i = 0; i < 260; i++) { x.fillStyle = rnd() < .5 ? 'rgba(40,30,22,.35)' : 'rgba(215,205,190,.22)'; x.fillRect(rnd() * 64, rnd() * 128, rr(1, 3), rr(6, 26)); } const t = tex(cv); t.wrapS = t.wrapT = T.RepeatWrapping; t.repeat.set(2, 4); return t; }
 function trees(g, spots, tone = '#3f6b34', kind = 'round') {
-  const N = 5, geo = new T.IcosahedronGeometry(1, 2), p = geo.attributes.position;
-  for (let i = 0; i < p.count; i++) { const n = 1 + Math.sin(p.getX(i) * 9 + p.getY(i) * 7) * .07 + Math.sin(p.getZ(i) * 13) * .06; p.setXYZ(i, p.getX(i) * n, p.getY(i) * n, p.getZ(i) * n); } geo.computeVertexNormals();
-  const leaf = new T.InstancedMesh(geo, mat('#ffffff', 1), spots.length * N), trunk = new T.InstancedMesh(new T.CylinderGeometry(.16, .26, 1, 7), mat('#5b4634', 1), spots.length), M = new T.Matrix4(), q = new T.Quaternion(), c = new T.Color();
-  spots.forEach(([x, z, h], i) => {
-    trunk.setMatrixAt(i, M.compose(new T.Vector3(x, h * .25, z), q, new T.Vector3(1, h * .5, 1)));
-    for (let k = 0; k < N; k++) { const r = h * (kind === 'poplar' ? rr(.13, .17) : rr(.2, .3)), a = k * 2.4; const o = kind === 'poplar' ? .03 : .17;
-      leaf.setMatrixAt(i * N + k, M.compose(new T.Vector3(x + Math.cos(a) * h * o, h * (kind === 'poplar' ? .3 + k * .15 : rr(.55, .85)), z + Math.sin(a) * h * o), q, new T.Vector3(r, r * (kind === 'poplar' ? 1.6 : .85), r)));
-      leaf.setColorAt(i * N + k, c.set(tone).multiplyScalar(rr(.75, 1.25))); }
-  });
-  leaf.castShadow = true; g.add(leaf, trunk);
+  const M = new T.Matrix4(), q = new T.Quaternion(), Y = new T.Vector3(0, 1, 0), c = new T.Color(), dry = new T.Color('#a8a03a'), V = kind === 'poplar' ? 2 : 3, bark = barkTexture();
+  const lm = mat('#ffffff', .9, { map: leafTexture(), alphaTest: .42, side: T.DoubleSide, vertexColors: true });
+  lm.onBeforeCompile = s => { s.uniforms.uT = CH.time; s.vertexShader = 'uniform float uT;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nfloat ph = instanceMatrix[3][0] + instanceMatrix[3][2]; transformed.xz += vec2(sin(uT * 1.1 + ph + position.y * 6.), cos(uT * .9 + ph + position.x * 9.)) * .0045 * smoothstep(.25, 1., position.y);');
+    s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(vNormal);').replace('#include <opaque_fragment>', 'outgoingLight += diffuseColor.rgb * vec3(.17, .19, .12); // light through the leaves\n#include <opaque_fragment>'); };
+  for (let k = 0; k < V; k++) { const mine = spots.filter((_, i) => i % V === k); if (!mine.length) continue; const [lg, wg] = treeShape(kind, kind === 'poplar' ? 240 : 210), leaf = new T.InstancedMesh(lg, lm, mine.length), wood = new T.InstancedMesh(wg, mat('#7a6552', 1, { map: bark }), mine.length);
+    mine.forEach(([x, z, h], i) => { const w = h * rr(.92, 1.15); M.compose(new T.Vector3(x, 0, z), q.setFromAxisAngle(Y, rnd() * 6.283), new T.Vector3(w, h, w)); leaf.setMatrixAt(i, M); wood.setMatrixAt(i, M); leaf.setColorAt(i, c.set(tone).multiplyScalar(rr(1.5, 2.1)).lerp(dry, rr(0, .16))); });
+    leaf.castShadow = wood.castShadow = true; leaf.receiveShadow = false; g.add(leaf, wood); }
+}
+// A clipped hedge: leaves printed at a constant size on every face.
+function hedge(g, w, h, d, x, y, z, tone) {
+  const [cv, k] = canvas(256, 256); k.fillStyle = '#4c5a34'; k.fillRect(0, 0, 256, 256); for (let i = 0; i < 1500; i++) { const l = rr(4, 9), v = 70 + i / 1500 * 100 + rr(-25, 25); k.fillStyle = `rgb(${v * .8 | 0},${v | 0},${v * .5 | 0})`; k.beginPath(); k.ellipse(rnd() * 256, rnd() * 256, l, l * .5, rnd() * 3.14, 0, 6.283); k.fill(); }
+  const t = tex(cv); t.wrapS = t.wrapT = T.RepeatWrapping; const geo = new T.BoxGeometry(w, h, d), P = geo.attributes.position, N = geo.attributes.normal, U = geo.attributes.uv; for (let i = 0; i < P.count; i++) { const nx = Math.abs(N.getX(i)) > .5, ny = Math.abs(N.getY(i)) > .5; U.setXY(i, (nx ? P.getZ(i) : P.getX(i)) / 1.6, (ny ? P.getZ(i) : P.getY(i)) / 1.6); }
+  const o = new T.Mesh(geo, mat(tone, 1, { map: t })); o.position.set(x, y, z); o.castShadow = o.receiveShadow = true; g.add(o);
+}
+function grassTexture() { const [cv, x] = canvas(256, 256); x.fillStyle = '#d6d6d0'; x.fillRect(0, 0, 256, 256); for (let i = 0; i < 9000; i++) { const v = rr(150, 255) | 0; x.fillStyle = `rgba(${v * .95 | 0},${v},${v * .8 | 0},.5)`; x.fillRect(rnd() * 256, rnd() * 256, 1.4, rr(2, 7)); } for (let i = 0; i < 40; i++) { x.fillStyle = 'rgba(255,250,215,.8)'; x.fillRect(rnd() * 256, rnd() * 256, 2, 2); } const t = tex(cv); t.wrapS = t.wrapT = T.RepeatWrapping; t.repeat.set(85, 85); return t; }
+// A block of flats: floors of windows, printed at a constant size.
+function flats(g, w, h, d, x, z, tone) {
+  const [cv, k] = canvas(128, 128); k.fillStyle = '#ffffff'; k.fillRect(0, 0, 128, 128); k.fillStyle = 'rgba(0,0,0,.10)'; k.fillRect(0, 118, 128, 10); for (const u of [14, 76]) { k.fillStyle = 'rgba(0,0,0,.18)'; k.fillRect(u - 4, 24, 46, 76); k.fillStyle = '#5b7080'; k.fillRect(u, 28, 38, 68); k.fillStyle = 'rgba(220,235,245,.4)'; k.fillRect(u, 28, 38, 24); k.fillStyle = '#ffffff'; k.fillRect(u + 17, 28, 3, 68); }
+  const t = tex(cv); t.wrapS = t.wrapT = T.RepeatWrapping; const side = mat(tone, .9, { map: t }), roof = mat(shade(tone, .6)), geo = new T.BoxGeometry(w, h, d), P = geo.attributes.position, N = geo.attributes.normal, U = geo.attributes.uv; for (let i = 0; i < P.count; i++) U.setXY(i, Math.round((Math.abs(N.getX(i)) > .5 ? d : w) / 3.4) * U.getX(i), Math.round(h / 3) * U.getY(i));
+  const o = new T.Mesh(geo, [side, side, roof, roof, side, side]); o.position.set(x, h / 2, z); o.rotation.y = Math.atan2(-x, -z); g.add(o);
 }
 const box = (g, w, h, d, x, y, z, m, sh = true) => { const o = new T.Mesh(new T.BoxGeometry(w, h, d), m); o.position.set(x, y, z); o.castShadow = sh; o.receiveShadow = true; g.add(o); return o; };
 function furniture(g) {
@@ -162,7 +197,7 @@ export function buildVenue(renderer, id, q) {
   const bump = tex(bc, false); bump.wrapS = bump.wrapT = T.RepeatWrapping; bump.repeat.set(24, 48);
   const cm = mat('#ffffff', c.surf === 'hard' ? .62 : c.surf === 'indoor' ? .8 : .95, { map: courtTexture(c, big), bumpMap: bump, bumpScale: c.surf === 'clay' ? 1.2 : .6 });
   const ground = new T.Mesh(new T.PlaneGeometry(GW, GL), cm); ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; g.add(ground);
-  const around = new T.Mesh(new T.CircleGeometry(170, 40), mat({ garden: '#55803f', park: '#6b8a4c', club: '#6f7f49' }[c.decor] || shade(c.out, .75), 1)); around.rotation.x = -Math.PI / 2; around.position.y = -.03; around.receiveShadow = true; g.add(around);
+  const around = new T.Mesh(new T.CircleGeometry(170, 40), mat({ garden: '#55803f', park: '#6b8a4c', club: '#6f7f49' }[c.decor] || shade(c.out, .75), 1, ['garden', 'park', 'club'].includes(c.decor) ? { map: grassTexture() } : {})); if (around.material.map) around.material.color.multiplyScalar(1.45); around.rotation.x = -Math.PI / 2; around.position.y = -.03; around.receiveShadow = true; g.add(around);
   net(g); furniture(g);
   const f = big ? 1 : .55, ring = (n, r0, r1, h0, h1) => Array.from({ length: n }, (_, i) => { const a = i / n * 6.283 + rr(-.1, .1), r = rr(r0, r1); return [Math.cos(a) * r, Math.sin(a) * r * 1.15, rr(h0, h1)]; });
   let seats = [];
@@ -179,8 +214,8 @@ export function buildVenue(renderer, id, q) {
     for (let i = -5; i <= 5; i++) { box(g, 1.2, 1.8, .1, i * 2.2, 3.6, -31.95, win, false); }
     trees(g, ring(big ? 46 : 24, 27, 52, 8, 14), '#5f7d35');
   } else if (c.decor === 'garden') {
-    boards(g, 9.6, 18.2, '#17402a', ['LE PRÉ BLANC', 'LIGNE DE FOND']); const h = mat('#2f5a2c', 1);
-    for (const s of [-1, 1]) { box(g, 1.2, 2.4, 44, s * 18.5, 1.2, 0, h); box(g, 38, 2.4, 1.2, 0, 1.2, s * 26, h); }
+    boards(g, 9.6, 18.2, '#17402a', ['LE PRÉ BLANC', 'LIGNE DE FOND']);
+    for (const s of [-1, 1]) { hedge(g, 1.2, 2.4, 44, s * 18.5, 1.2, 0, '#6f9a58'); hedge(g, 38, 2.4, 1.2, 0, 1.2, s * 26, '#6f9a58'); }
     const o = { col: '#e4e2d6', seat: '#17402a', fill: .85 * f }; seats.push(...stand(g, 'x+', 10.8, 28, 7, o), ...stand(g, 'x-', 10.8, 28, 7, o), ...stand(g, 'z-', 19.4, 18, 6, o), ...stand(g, 'z+', 19.4, 18, 6, o));
     trees(g, ring(big ? 44 : 22, 34, 60, 9, 15), '#467a37'); trees(g, ring(big ? 18 : 10, 30, 44, 12, 18), '#3c6634', 'poplar');
   } else if (c.decor === 'park') {
@@ -190,7 +225,7 @@ export function buildVenue(renderer, id, q) {
       for (let a = -w / 2; a <= w / 2; a += 4) box(g, .07, 3.7, .07, X || a, 1.85, Z || a, fm); box(g, X ? .07 : w, .07, X ? w : .07, X, 3.65, Z, fm); }
     seats.push(...stand(g, 'x+', 11.4, 14, 3, { col: '#b8a27c', seat: '#8f7a55', fill: .6, y: .5, flare: 0 }));
     trees(g, ring(big ? 60 : 30, 23, 55, 7, 15), '#4c7c3a'); trees(g, [[-14, -25, 13], [13, -27, 15], [-3, -30, 14], [6, -29, 11], [-16, 8, 11]], '#54833c');
-    const bm = [mat('#d8c3a5'), mat('#c98f72'), mat('#aab4bd')]; for (let i = 0; i < 16; i++) { const a = i / 16 * 6.28, h = rr(9, 20); box(g, rr(8, 14), h, 8, Math.cos(a) * 85, h / 2, Math.sin(a) * 85, bm[i % 3], false); }
+    const bm = ['#d8c3a5', '#c98f72', '#aab4bd']; for (let i = 0; i < 16; i++) { const a = i / 16 * 6.28, h = rr(9, 20); flats(g, rr(11, 19), h, 9, Math.cos(a) * 85, Math.sin(a) * 85, bm[i % 3]); }
   } else {
     const wall = mat('#2a3340', .9), wood = mat('#b98d5a', .7), panel = mat('#365a68', .9); scene.remove(dome); scene.background = new T.Color('#1a212c');
     boards(g, 9.7, 18.2, '#e0582c', ['LA HALLE', 'LIGNE DE FOND', 'LA HALLE']); const o = { col: '#4a525e', seat: '#d9dde0', fill: .8 * f }; seats.push(...stand(g, 'x+', 11, 32, 8, o), ...stand(g, 'x-', 11, 32, 8, o), ...stand(g, 'z-', 19.4, 18, 4, o));
@@ -203,5 +238,5 @@ export function buildVenue(renderer, id, q) {
   if (!night) scene.fog = new T.Fog(gold ? '#e6cba5' : '#c3d6e2', 55, 190);
   return { scene, court: c, sun, indoor: c.decor === 'hall', people,
     tick(t, cheer, ball) { if (ball) CH.ball.value.lerp(ball, .16); CH.time.value = t; CH.cheer.value += (cheer - CH.cheer.value) * .06; },
-    dispose() { scene.traverse(o => { o.geometry?.dispose(); if (o.dispose && o.isInstancedMesh) o.dispose(); for (const m of [].concat(o.material || [])) { m.map?.dispose(); m.bumpMap?.dispose(); m.dispose(); } }); scene.environment?.dispose(); sun.shadow.map?.dispose(); } };
+    dispose() { scene.traverse(o => { o.geometry?.dispose(); if (o.dispose && o.isInstancedMesh) o.dispose(); for (const m of [].concat(o.material || [])) { if (m.map !== leafT) m.map?.dispose(); m.bumpMap?.dispose(); m.dispose(); } }); scene.environment?.dispose(); sun.shadow.map?.dispose(); } };
 }

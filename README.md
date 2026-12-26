@@ -32,7 +32,8 @@ Au service : maintenir un coup pour lancer la balle, relâcher quand la jauge at
 ## Installer
 
 La CI publie l'APK dans la release [`apk`](https://github.com/Laurent-67370/ligne-de-fond/releases/tag/apk).
-Il est signé avec une clé de débogage : il s'installe directement, mais il faut une vraie clé pour le Play Store.
+Avec le secret `SIGNING_KEY` du dépôt (`mot de passe:keystore PKCS12 en base64`), il est toujours signé par la même clé et s'installe par-dessus la version précédente.
+Sans ce secret, la CI utilise une clé de débogage jetable : il faut alors désinstaller l'ancienne version. Ne mettez jamais la clé dans le dépôt.
 
 Dans un navigateur : `python3 -m http.server` dans ce dossier, puis `http://localhost:8000`.
 
