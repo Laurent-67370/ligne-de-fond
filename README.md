@@ -96,6 +96,14 @@ Calculs dans `src/camera.js`, contrôle avec `node tools/camera.mjs <dossier>`.
 - **Musique des menus** (`src/audio.js`) : composée à la volée, muette pendant les matchs.
 - Contrôle : `node tools/tv.mjs <dossier> [sky|life|tv]`.
 
+## Personnalisation
+
+- `src/data.js` décrit le joueur créé (`KIT`) : chaque choix est un petit nombre, 0 voulant dire « comme le visage choisi ». Une ancienne version du jeu ignore ce qu'elle ne connaît pas : le jeu à distance reste possible.
+- `src/custom.js` fabrique sur le téléphone les coupes de cheveux, la peau et la barbe, les lunettes, les motifs et les initiales. La casquette et le bandeau de chaque visage viennent de `python tools/bodies/build.py <clone de makehuman> --extra`, chargés visage par visage.
+- Quatre maillots se gagnent (`PATTERNS`) : étoiles des défis et tournois.
+- Boutons tactiles : Réglages, Commandes, « Boutons » (taille, visibilité, place, main).
+- Contrôles : `node tools/perso.mjs <dossier> [look|pad]`, `node tools/looks.mjs <dossier> [all|cuts|gear|shirts]`.
+
 ## Aide
 
 - `src/guide.js` : les questions et leurs réponses (`HELP`), la visite guidée (`VISIT`), la lumière qui montre où toucher (`Guide`) et les conseils donnés entre deux points quand une même faute revient (`Coach`).

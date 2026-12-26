@@ -44,7 +44,7 @@ export function poll() {
 // ---- touch
 export function bindTouch(root) {
   const zone = root.querySelector('#stickzone'), base = root.querySelector('#stick'), knob = base.firstElementChild; let id = null, ox = 0, oy = 0;
-  const RAD = () => Math.min(innerHeight * .15, 66);
+  const RAD = () => Math.min(innerHeight * .15, 66) * (inp.size || 1);
   zone.addEventListener('pointerdown', e => { if (id !== null) return; id = e.pointerId; zone.setPointerCapture(id); ox = e.clientX; oy = e.clientY; base.style.cssText = `left:${ox}px;top:${oy}px;opacity:1`; touch.on = true; touch.x = touch.y = 0; e.preventDefault(); });
   zone.addEventListener('pointermove', e => {
     if (e.pointerId !== id) return; const R = RAD(); let dx = e.clientX - ox, dy = e.clientY - oy, d = Math.hypot(dx, dy);
