@@ -2,42 +2,11 @@
 // (feet, hands, racquet, torso twist), so any stroke can meet the ball exactly.
 import * as T from '../vendor/three.module.min.js';
 import { makeBody, frame, B } from './body.js';
+import { pose, pick, AT, SIZE, REST } from './strokes.js';
 
 const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z);
 const UP = V(0, 1, 0), clamp = (v, a, b) => v < a ? a : v > b ? b : v, mix = (a, b, k) => a + (b - a) * k;
 const ease = k => k * k * (3 - 2 * k);
-
-// Stroke key poses, body space: +x right, -z towards the net. t = seconds from contact.
-// R hand, D racquet direction, L other hand, w torso twist (+ = turned right), c crouch, l forward lean
-const READY = { R: [.14, 1.0, -.40], D: [-.45, .72, -.45], L: [-.14, 1.04, -.46], w: 0, c: .13, l: .24 };
-const K = {
-  fh: [
-    [-.30, { R: [.62, 1.22, .22], D: [.25, .88, .35], L: [.12, 1.2, -.48], w: .95, c: .16, l: .12 }],
-    [-.11, { R: [.60, .80, .30], D: [.55, -.35, .65], L: [-.2, 1.2, -.45], w: .8, c: .19, l: .14 }],
-    [0, { ball: 1, D: [.9, .02, -.28], L: [-.38, 1.2, -.12], w: .08, c: .12, l: .16 }],
-    [.13, { R: [.10, 1.42, -.58], D: [-.25, .55, -.8], L: [-.4, 1.2, 0], w: -.45, c: .08, l: .14 }],
-    [.32, { R: [-.24, 1.5, -.22], D: [-.55, .05, .8], L: [-.34, 1.25, -.18], w: -.75, c: .08, l: .1 }]],
-  bh: [
-    [-.30, { R: [-.52, 1.08, .16], D: [-.25, .85, .42], two: 1, w: -1.05, c: .16, l: .14 }],
-    [-.11, { R: [-.50, .76, .22], D: [-.55, -.35, .68], two: 1, w: -.95, c: .2, l: .16 }],
-    [0, { ball: 1, D: [-.88, .0, -.35], two: 1, w: -.25, c: .13, l: .16 }],
-    [.13, { R: [-.02, 1.38, -.55], D: [.35, .5, -.78], two: 1, w: .35, c: .08, l: .12 }],
-    [.32, { R: [.26, 1.46, -.22], D: [.6, .1, .75], two: 1, w: .7, c: .08, l: .1 }]],
-  slice: [
-    [-.30, { R: [-.34, 1.42, .1], D: [-.2, .8, .5], L: [-.42, 1.38, .3], w: -1.05, c: .14, l: .12 }],
-    [-.11, { R: [-.34, 1.32, .06], D: [-.4, .7, .4], L: [-.48, 1.2, .3], w: -.95, c: .17, l: .18 }],
-    [0, { ball: 1, D: [-.9, .25, -.2], L: [-.5, 1.0, .35], w: -.55, c: .15, l: .2 }],
-    [.14, { R: [.28, .92, -.6], D: [.25, .35, -.9], L: [-.55, 1.05, .4], w: -.1, c: .12, l: .16 }],
-    [.34, { R: [.5, 1.15, -.4], D: [.6, .6, -.4], L: [-.5, 1.05, .3], w: .1, c: .1, l: .12 }]],
-  smash: [
-    [-.30, { R: [.36, 1.56, .2], D: [.1, .85, .45], L: [-.18, 1.98, -.28], w: .85, c: .15, l: -.1 }],
-    [-.12, { R: [.34, 1.70, .16], D: [.05, -.85, .5], L: [-.28, 1.6, -.3], w: .6, c: .1, l: -.1 }],
-    [0, { ball: 1, D: [.05, .97, -.18], L: [-.22, 1.15, -.2], w: -.05, c: -.02, l: .14, h: .16 }],
-    [.13, { R: [.02, 1.25, -.68], D: [-.12, -.45, -.88], L: [-.2, 1.1, -.12], w: -.5, c: .08, l: .34, h: .06 }],
-    [.32, { R: [-.32, .86, -.26], D: [-.45, -.65, .35], L: [-.12, 1.15, -.1], w: -.7, c: .14, l: .36 }]],
-};
-K.serve = K.smash;
-const cat = (a, b, k) => a.map((v, i) => mix(v, b[i], k));
 
 export class Athlete {
   constructor(d) {
@@ -55,42 +24,31 @@ export class Athlete {
     const st = new T.Mesh(new T.CircleGeometry(.127, 24), new T.MeshBasicMaterial({ map: new T.CanvasTexture(cv), transparent: true, side: T.DoubleSide, opacity: .7, depthWrite: false }));
     st.scale.set(.98, 1.27, 1); st.position.y = .485; r.add(st);
     // Smoothed state
-    this.s = { R: V(...READY.R), D: V(...READY.D), L: V(...READY.L), w: 0, c: .13, l: .2, h: 0, hip: 0, run: 0, two: 1, look: V(0, 1, -10), vx: 0, vz: 0, ph: 0, cyc: 0 };
+    this.v = Float32Array.from(REST); this.to = new Float32Array(SIZE); this.off = new Float32Array(SIZE); this.act = ''; this.u0 = 0; this.step = [V(), V()];
+    this.s = { R: V(), D: V(), L: V(), N: V(), hip: 0, run: 0, look: V(0, 1, -10), vx: 0, vz: 0, ph: 0, cyc: 0 };
     this.a = V(); this.b = V(); this.m4 = new T.Matrix4(); this.q = new T.Quaternion();
     const hs = r_.hs; g.scale.setScalar(hs); this.hs = hs;
   }
 
-  #pose(p) {
-    const sw = p.s;
-    if (sw && sw.u < .62) {
-      let kind = sw.k; if (sw.ty === 'slice' || sw.ty === 'drop') kind = kind === 'bh' ? 'slice' : kind; if (kind === 'smash' && sw.ty === 'x') kind = 'fh';
-      const ks = K[kind] || K.fh, u = sw.u, res = i => {
-        const k = ks[i][1]; if (!k.ball) return k;
-        const dl = Math.hypot(...k.D), D = k.D.map(v => v / dl), n = [sw.x, sw.y, sw.z].map(v => v / this.hs);
-        return { ...k, R: n.map((v, j) => v - D[j] * .485) };
-      };
-      if (u >= .32) return this.#blend(res(4), READY, ease(clamp((u - .32) / .3, 0, 1)));
-      let i = 0; while (i < 3 && u > ks[i + 1][0]) i++;
-      return this.#blend(res(i), res(i + 1), clamp((u - ks[i][0]) / (ks[i + 1][0] - ks[i][0]), 0, 1));
-    }
-    if (p.toss > -2 && p.toss < 0) return { R: [.18, .98, -.38], D: [-.2, .3, -.9], L: [-.2, 1.0, -.45], w: .35, c: .04, l: .1, two: 0 };
-    if (p.toss >= 0) {
-      const k = clamp(p.toss / .55, 0, 1), up = ease(clamp(k * 1.5, 0, 1));
-      return { R: cat([.3, .85, -.2], [.36, 1.52, .22], ease(k)), D: cat([.2, -.5, -.6], [.1, .85, .45], ease(k)), L: cat([-.2, .85, -.45], [-.22, 1.98, -.32], up), w: .9 * k, c: .05 + .17 * Math.sin(k * 2.2), l: -.08 * k };
-    }
-    const ks = p.h === 2 ? K.smash : p.h < 0 ? K.bh : K.fh;
-    const r = this.#blend(READY, ks[0][1], ease(p.prep)); if (p.prep < .1) r.two = 1; return r;
-  }
-  #blend(a, b, k) {
-    const o = { R: cat(a.R, b.R, k), D: cat(a.D, b.D, k), w: mix(a.w, b.w, k), c: mix(a.c, b.c, k), l: mix(a.l, b.l, k), h: mix(a.h || 0, b.h || 0, k), two: (a.two || 0) * (1 - k) + (b.two || 0) * k };
-    const la = a.L || a.R, lb = b.L || b.R; o.L = cat(la, lb, k); return o;
+  /** Fills this.v with the pose of the moment. A stroke is followed exactly; whatever gap there was when it began fades out before contact. */
+  #pose(p, dt, snap) {
+    const v = this.v, to = this.to, sw = p.s && p.s.u < .6 ? p.s : null; let act = '', u;
+    if (sw) { act = pick(sw.k, sw.ty, sw.v); u = sw.u; pose(act, u, [sw.x / this.hs, sw.y / this.hs, sw.z / this.hs], to); }
+    else if (p.toss > -2) { u = Math.max(p.toss, 0) - .98; if (p.toss >= 0) act = 'serve'; pose('serve', u, null, to); }
+    else if (p.prep > 0) pose(pick(p.h === 2 ? 'smash' : p.h < 0 ? 'bh' : 'fh', p.ty, Math.abs(p.z) < 6), -.6 + .4 * p.prep, null, to);
+    else to.set(REST);
+    if (snap || act !== this.act || act && u < this.u) { this.u0 = u; for (let i = 0; i < SIZE; i++) this.off[i] = snap ? 0 : v[i] - to[i]; }
+    this.act = act; this.u = u;
+    if (act) { const span = this.u0 < 0 ? Math.min(.17, -this.u0 * .85) : .15, k = 1 - ease(clamp((u - this.u0) / Math.max(span, .01), 0, 1)); for (let i = 0; i < SIZE; i++) v[i] = to[i] + this.off[i] * k; }
+    else { const k = snap ? 1 : 1 - Math.exp(-dt * 13); for (let i = 0; i < SIZE; i++) v[i] += (to[i] - v[i]) * k; }
+    const S = this.s; for (const c of ['R', 'D', 'N', 'L']) S[c].fromArray(v, AT[c]); for (const c of ['w', 'c', 'l', 'b', 'h', 'two']) S[c] = v[AT[c]];
+    if (sw && (act === 'serve' || act === 'smash')) S.h *= 1 + clamp(sw.y / this.hs - (act === 'serve' ? 2.79 : 2.59), 0, .3) * (act === 'serve' ? 3.6 : 7); // leap as high as the ball asks
+    S.hw = v[AT.hip]; S.mx = v[AT.m]; S.mz = v[AT.m + 1];
   }
 
   update(p, side, ball, dt) {
-    const S = this.s, g = this.root, r = this.rig, bn = r.bones, t = this.#pose(p), snap = dt > .2;
-    const kf = snap ? 1 : 1 - Math.exp(-dt * (p.s && p.s.u < .4 ? 48 : 13)), ks = snap ? 1 : 1 - Math.exp(-dt * 11);
-    S.R.lerp(this.a.set(...t.R), kf); S.D.lerp(this.a.set(...t.D), kf); S.L.lerp(this.a.set(...t.L), kf);
-    S.w += (t.w - S.w) * kf; S.c += (t.c - S.c) * ks; S.l += (t.l - S.l) * ks; S.h += ((t.h || 0) - S.h) * kf; S.two += ((t.two || 0) - S.two) * ks;
+    const S = this.s, g = this.root, r = this.rig, bn = r.bones, snap = dt > .2; this.#pose(p, dt, snap);
+    const ks = snap ? 1 : 1 - Math.exp(-dt * 11);
     g.position.set(p.x, 0, p.z); g.rotation.y = side > 0 ? 0 : Math.PI;
     // Local velocity, gait
     // Smoothed, so a change of direction passes through a standstill instead of flipping the feet.
@@ -98,36 +56,40 @@ export class Athlete {
     const vx = S.vx, vz = S.vz, v = Math.hypot(vx, vz), run = clamp(v / 4.5, 0, 1); S.run += (run - S.run) * ks;
     const dirx = v > .1 ? vx / v : 0, dirz = v > .1 ? vz / v : -1;
     // Slow: side-steps facing the net. Fast: the hips turn and the legs run.
-    const turn = ease(clamp((v - 1.9) / 1.3, 0, 1)), wantHip = mix(S.w * .4, clamp(Math.atan2(dirx, -dirz), -1.4, 1.4) * (dirz > .8 ? .25 : 1), turn);
+    const turn = ease(clamp((v - 1.9) / 1.3, 0, 1)), wantHip = turn * (clamp(Math.atan2(dirx, -dirz), -1.4, 1.4) * (dirz > .8 ? .25 : 1));
     let dh = wantHip - S.hip; S.hip += dh * ks;
+    const still = 1 - turn, hip = S.hip + S.hw * mix(.45, 1, still); // the stroke turns the pelvis on top of the run
     const lat = Math.abs(dirx * Math.cos(S.hip) + dirz * Math.sin(S.hip)); // 1 = pure side-step, 0 = straight run
     // The stride phase is accumulated: its rate may change, its value never jumps.
     const stride = mix(clamp(.62 + v * .38, .7, 2.35), clamp(.45 + v * .22, .5, 1.05), lat), ds = p.ph - S.ph; S.ph = p.ph;
     if (Math.abs(ds) < .6) S.cyc += clamp(ds / this.hs / stride, -3.1 * dt, 3.1 * dt) * 2 * Math.PI;
     const cyc = S.cyc, hop = (p.split > 0 && p.split < .3 && v < 2 && !p.s) ? Math.sin(p.split / .3 * Math.PI) * .07 : 0;
     const breath = Math.sin(performance.now() / 420 + side) * .006;
-    const crouch = Math.max(S.c - S.h * .6, -.02) + S.run * .03, P = V(0, r.hipY - .03 - crouch + S.h + hop + Math.abs(Math.sin(cyc)) * .045 * S.run * (1 - lat * .6) + breath, 0);
-    const swingW = Math.sin(cyc) * .16 * S.run, tw = S.w * .75 + swingW * .6 + (p.prep < .2 && !p.s ? S.hip * .55 : S.hip * .1);
-    const lean = S.l + S.run * .1, spine = V(Math.sin(S.hip * .6) * S.run * .12 + dirx * S.run * .1, 1, -lean * .75 + dirz * S.run * .06).normalize();
+    const crouch = Math.max(S.c - S.h * .6, -.02) + S.run * .03, P = V(S.mx * still, r.hipY - .03 - crouch + S.h + hop + Math.abs(Math.sin(cyc)) * .045 * S.run * (1 - lat * .6) + breath, S.mz * mix(.4, 1, still));
+    const swingW = Math.sin(cyc) * .16 * S.run, tw = S.w + swingW * .6 + (p.prep < .2 && !p.s ? S.hip * .55 : S.hip * .1);
+    const lean = S.l + S.run * .1, spine = V(S.b + Math.sin(S.hip * .6) * S.run * .12 + dirx * S.run * .1, 1, -lean * .75 + dirz * S.run * .06).normalize();
     const rt = (a, o = V()) => o.set(Math.cos(a), 0, Math.sin(a)); // the body's right once twisted by a
-    const hr = rt(S.hip);
+    const hr = rt(S.hip), hj = rt(hip);
     // Legs
     const stance = .19 + S.c * .75 + (1 - S.run) * .03, amp = clamp(v / .7, 0, 1), st = stride / 4 * amp, base = mix(mix(stance, .085, S.run), Math.max(stance, stride / 4 + .07), lat * amp);
     for (let i = 0; i < 2; i++) {
       const s = i ? -1 : 1, ph = cyc + (i ? Math.PI : 0), u = ((ph / Math.PI) % 2 + 2) % 2; // 0..1 the foot swings, 1..2 it is planted
       const lift = u < 1 ? Math.sin(u * Math.PI) * mix(.05 + .2 * S.run, .06, lat) * amp : 0, along = u < 1 ? -Math.cos(u * Math.PI) * st : st * (3 - 2 * u);
-      const F = V(hr.x * s * base + dirx * along, .0 + lift + (S.h > .02 ? S.h * .8 : 0) + hop, hr.z * s * base + dirz * along + (i ? -.06 : .06) * (1 - S.run) * (1 + Math.abs(S.w) * 2.2));
-      if (S.w > .4 && v < 1) F.z += i ? -.12 : .1; if (S.w < -.4 && v < 1) F.z += i ? .1 : -.14;
-      const H = P.clone().addScaledVector(hr, s * r.hip);
-      const A = V(F.x, F.y + r.ank, F.z), pole = V(Math.sin(S.hip) * 1 + s * .18, 0, -Math.cos(S.hip));
+      const F = V(hr.x * s * base + dirx * along, .0 + lift + (S.h > .02 ? S.h * .8 : 0) + hop, hr.z * s * base + dirz * along + (i ? -.06 : .06) * (1 - S.run));
+      // The stance changes with a real step: the foot lifts while it travels
+      const so = AT[i ? 'fl' : 'fr'], w = this.v, sf = this.step[i], gx = w[so] * still, gz = w[so + 2] * still, ks_ = snap ? 1 : 1 - Math.exp(-dt * 13), ex = (gx - sf.x), ez = (gz - sf.z); sf.x += ex * ks_; sf.z += ez * ks_;
+      F.x += sf.x; F.z += sf.z; F.y += (w[so + 1] + clamp(Math.hypot(ex, ez) - .03, 0, .12) * .5) * still;
+      const heel = w[AT[i ? 'hl' : 'hr']] * still * .85;
+      const H = P.clone().addScaledVector(hj, s * r.hip);
+      const fy = S.hip + S.hw * still * .55, A = V(F.x + Math.sin(fy) * .12 * (1 - Math.cos(heel)), F.y + r.ank + Math.sin(heel) * .13, F.z - Math.cos(fy) * .12 * (1 - Math.cos(heel))), kd = S.hip + S.hw * still * .7, pole = V(Math.sin(kd) + s * .18, 0, -Math.cos(kd));
       const kn = this.#ik(H, A, r.th, r.shn, pole), ft = bn[B.ftR + i];
       this.#set(B.thR + i, H, kn, pole); this.#set(B.shR + i, kn, A, pole);
-      ft.position.copy(A); this.foot[i].position.copy(A).y -= r.ank; ft.rotation.set(lift > .02 ? -lift * 2.2 * (dirz < 0 ? 1 : .4) : 0, -S.hip * .85 - s * .22 * (1 - S.run), 0, 'YXZ');
+      ft.position.copy(A); this.foot[i].position.copy(A).y -= r.ank; ft.rotation.set(lift > .02 ? -lift * 2.2 * (dirz < 0 ? 1 : .4) - heel : -heel, -S.hip * .85 - S.hw * still * .55 - s * .22 * (1 - S.run), 0, 'YXZ');
     }
     // Spine: each level leans and turns a little more than the one below
     const lx = spine.x / spine.y, lz = spine.z / spine.y, lvl = (b, at, k, a) => { const o = bn[b]; o.position.copy(at); frame(o.quaternion, V(), V(lx * k, 1, lz * k), V(Math.sin(a), 0, -Math.cos(a))); return o; };
     const on = (o, off) => off.clone().applyQuaternion(o.quaternion).add(o.position);
-    const pe = lvl(B.pelvis, P, .45, S.hip), be = lvl(B.belly, on(pe, r.toBelly), .95, mix(S.hip, tw, .4)), ch = lvl(B.chest, on(be, r.toChest), 1.25, tw), nk = on(ch, r.toNeck);
+    const pe = lvl(B.pelvis, P, .45, hip), be = lvl(B.belly, on(pe, r.toBelly), .95, mix(hip, tw, .5)), ch = lvl(B.chest, on(be, r.toChest), 1.25, tw), nk = on(ch, r.toNeck);
     // Arms
     const free = S.run * clamp(1 - p.prep * 2, 0, 1) * (p.s ? 0 : 1), D = S.D.clone().normalize();
     for (let i = 0; i < 2; i++) {
@@ -159,8 +121,7 @@ export class Athlete {
   }
   #racket(h, p) {
     const y = this.a.copy(this.s.D).normalize(), r = this.racket;
-    // Face the net at contact; otherwise keep the face vertical-ish.
-    const n = this.b.set(0, 0, -1); if (Math.abs(y.z) > .85) n.set(1, 0, 0);
+    const n = this.b.copy(this.s.N); if (Math.abs(y.dot(n)) > .98 * n.length()) n.x += .3;
     const x = V().crossVectors(y, n).normalize(), z = V().crossVectors(x, y);
     r.position.copy(h); r.quaternion.setFromRotationMatrix(this.m4.makeBasis(x, y, z));
   }

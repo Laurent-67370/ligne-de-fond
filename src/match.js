@@ -351,8 +351,8 @@ export class Match {
 
   snap() {
     const b = this.ball;
-    return { t: this.t, b: [b.x, b.y, b.z], p: this.p.map(p => ({ x: p.x, z: p.z, vx: p.vx, vz: p.vz, ph: p.ph, prep: p.prep,
+    return { t: this.t, b: [b.x, b.y, b.z], p: this.p.map(p => ({ x: p.x, z: p.z, vx: p.vx, vz: p.vz, ph: p.ph, prep: p.prep, ty: p.arm?.type,
       h: p.plan ? p.plan.over ? 2 : p.plan.h : 1, split: this.t - p.split, toss: this.phase === 'serve' && this.score.server === p.i ? (this.toss ? this.phaseT : -1) : -2,
-      s: p.swing ? { k: p.swing.kind, u: this.t - p.swing.tc, x: p.swing.bx, y: p.swing.by, z: p.swing.bz, ty: p.swing.arm?.type } : null })) };
+      s: p.swing ? { k: p.swing.kind, u: this.t - p.swing.tc, x: p.swing.bx, y: p.swing.by, z: p.swing.bz, ty: p.swing.arm?.type, v: !!p.swing.b0 } : null })) };
   }
 }
