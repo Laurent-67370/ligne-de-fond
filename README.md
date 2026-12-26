@@ -43,5 +43,6 @@ Dans un navigateur : `python3 -m http.server` dans ce dossier, puis `http://loca
 - `node tools/e2e.mjs <dossier> none [match|menus]` : joue dans Chromium et enregistre des captures.
 - `python tools/bodies/build.py <clone de makehuman>` : reconstruit les joueurs de `assets/players/` (corps MakeHuman, CC0).
 - `node tools/players.mjs <dossier>` : photos de studio des joueurs.
+- `node tools/menus.mjs <dossier>` : vérifie que les menus tiennent sur les écrans de téléphone.
 - `node tools/gait.mjs <dossier>` : vérifie la démarche (jambes sans à-coups ni croisement, pieds au sol).
 - `vendor/three.module.min.js` : three.js r170 (licence MIT).
