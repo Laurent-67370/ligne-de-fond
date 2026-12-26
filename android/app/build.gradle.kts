@@ -3,6 +3,9 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
+// Same number in the game's home menu and in the APK: both come from src/version.js.
+val version = Regex("VERSION = '([^']+)', BUILD = (\\d+)").find(rootProject.projectDir.parentFile.resolve("src/version.js").readText())!!.groupValues
+
 android {
     namespace = "com.lignedefond.game"
     compileSdk = 35
@@ -11,8 +14,8 @@ android {
         applicationId = "com.lignedefond.game"
         minSdk = 26
         targetSdk = 35
-        versionCode = 8
-        versionName = "1.6"
+        versionCode = version[2].toInt()
+        versionName = version[1]
     }
 
     // The private key never enters the repository: the CI hands it over from the SIGNING_KEY secret.
