@@ -30,13 +30,23 @@ export const LEVELS = [
 // Looks one can choose: colours of clothes and racquet, hair
 export const COLORS = ['#f5f1e6', '#20222b', '#1f3a5f', '#2a4fa8', '#5fb0dc', '#1c8a63', '#b9d23c', '#f2c230', '#e8562e', '#c0282d', '#e05a93', '#6a4f94'], COLOR_NAMES = ['Blanc', 'Noir', 'Marine', 'Bleu', 'Ciel', 'Vert', 'Anis', 'Jaune', 'Orange', 'Rouge', 'Rose', 'Violet'];
 export const HAIRS = ['#0f0e12', '#2a1a14', '#5a3a24', '#8a5a34', '#c79a4e', '#e3c27a', '#a63c22', '#b8b8b4'], HAIR_NAMES = ['Noir', 'Brun', 'Châtain', 'Châtain clair', 'Blond foncé', 'Blond', 'Roux', 'Gris'];
-/** kit: f face, h hair, t top, b bottom, a accessories, r racquet, one: one-handed backhand */
-export const KIT = { f: 2, h: 1, t: 3, b: 0, a: 8, r: 8, one: 0 }, KIT_MAX = { f: 8, h: HAIRS.length, t: COLORS.length, b: COLORS.length, a: COLORS.length, r: COLORS.length, one: 2 };
+// 0 always means « as the chosen face has it »
+export const SKINS = ['', '#f0c8ab', '#e6b48f', '#dba47c', '#c98d66', '#a86f4a', '#8a5a40', '#6d4330', '#4a2d21'], SKIN_NAMES = ['D’origine', 'Très clair', 'Clair', 'Doré', 'Mat', 'Brun', 'Brun foncé', 'Foncé', 'Très foncé'];
+export const CUTS = ['D’origine', 'Rasé', 'Très court', 'Court', 'Ébouriffé', 'Bouclé', 'Carré', 'Queue', 'Tresse', 'Chignon'], BEARDS = ['D’origine', 'Aucune', '3 jours', 'Courte', 'Bouc', 'Moustache'], GEAR = ['D’origine', 'Rien', 'Bandeau', 'Casquette'], GLASSES = ['Aucune', 'De vue', 'De soleil'];
+export const SIZES = ['Petit', 'Moyen −', 'Moyen', 'Moyen +', 'Grand'], BUILDS = ['Fine', 'Normale', 'Forte'], INITIALS = ['Non', 'Poitrine', 'Dos'], CHEERS = ['Poing', 'Bras levés', 'Ciel', 'Raquette'];
+export const PREPS = ['D’origine', 'Courte', 'Ample'], FINISHES = ['D’origine', 'Épaule', 'Hanche', 'Au-dessus'], SERVES = ['D’origine', 'Écartés', 'Joints'];
+// Shirt patterns. The last ones are won: [what counts, how many]
+export const PATTERNS = [['Classique'], ['Rayures'], ['Fines'], ['Dégradé'], ['Bicolore'], ['Écharpe'], ['Bande'], ['Manches'], ['Chevrons', 'stars', 6], ['Damier', 'cups', 1], ['Éclats', 'stars', 12], ['Champion', 'cups', 3]];
+/** kit: f face, h hair colour, t top, b bottom, a accessories, r racquet, one: one-handed backhand, k skin, c hair cut, d beard, x headgear, v glasses,
+ *  s height, w build, m pattern, n its colour, i initials, p backswing, q forehand finish, u serving feet, e celebration. Older versions of the game ignore what they do not know. */
+export const KIT = { f: 2, h: 1, t: 3, b: 0, a: 8, r: 8, one: 0, k: 0, c: 0, d: 0, x: 0, v: 0, s: 2, w: 1, m: 0, n: 0, i: 0, p: 0, q: 0, u: 0, e: 0 }, KIT_MAX = { f: 8, h: HAIRS.length, t: COLORS.length, b: COLORS.length, a: COLORS.length, r: COLORS.length, one: 2, k: SKINS.length, c: CUTS.length, d: BEARDS.length, x: GEAR.length, v: GLASSES.length, s: 5, w: 3, m: PATTERNS.length, n: COLORS.length, i: 3, p: 3, q: 4, u: 3, e: 4 };
 export const validKit = k => k && typeof k === 'object' ? Object.fromEntries(Object.entries(KIT_MAX).map(([n, m]) => [n, Number.isInteger(k[n]) && k[n] >= 0 && k[n] < m ? k[n] : KIT[n]])) : null;
 export const EVEN = { spd: .78, pow: .78, prec: .78, srv: .78, tch: .78 };
 export function dressed(kit, name, stats = EVEN, c = '') {
-  const b = PLAYERS[kit.f]; return { ...b, ...stats, name, c, style: 'complet', hair: HAIRS[kit.h], kit: { ...kit }, rac: COLORS[kit.r], look: { top: COLORS[kit.t], bot: COLORS[kit.b], acc: COLORS[kit.a] }, g: { ...b.g, bh1: kit.one } };
+  kit = { ...KIT, ...kit }; const b = PLAYERS[kit.f], gear = ['', '', 'band', 'cap'][kit.x] || (kit.x ? '' : b.band ? 'band' : b.cap ? 'cap' : '');
+  return { ...b, ...stats, name, c, style: 'complet', hair: HAIRS[kit.h], kit: { ...kit }, gear, rac: COLORS[kit.r], look: { top: COLORS[kit.t], bot: COLORS[kit.b], acc: COLORS[kit.a], pat: COLORS[kit.n], skin: SKINS[kit.k] },
+    g: { ...b.g, bh1: kit.one, amp: [b.g.amp, .8, 1.16][kit.p], fin: [b.g.fin, '', 'bas', 'lasso'][kit.q], feet: [b.g.feet, 0, 1][kit.u], cheer: kit.e } };
 }
 // 0 to 7: the cast. 8: the player one has made. 9: the one a friend has made.
-const own = { 8: dressed(KIT, 'Moi'), 9: dressed(KIT, 'Ami') };
+const own = { 8: dressed({ ...KIT }, 'Moi'), 9: dressed({ ...KIT }, 'Ami') };
 export const ME = 8, YOU = 9, who = i => own[i] || PLAYERS[i], dress = (i, ...a) => { const pic = JSON.stringify(own[i].kit) === JSON.stringify(a[0]) ? own[i].pic : null; own[i] = dressed(...a); own[i].pic = pic; return own[i]; };

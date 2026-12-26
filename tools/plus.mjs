@@ -3,7 +3,7 @@ process.env.KEEP = '1'; process.argv[3] = 'none'; process.argv.length = 4; const
 const ev = (f, a) => pg.evaluate(f, a), text = s => pg.textContent(s), go = k => pg.click(`#screen [data-go=${k}]`);
 await ev(() => { localStorage.clear(); window.speechSynthesis && (speechSynthesis.speak = () => { }); __game.cfg.fmt = 0; __game.home(); }); await step(3);
 // my own player
-await go('look'); await step(30); assert.equal(await ev(() => __game.cfg.me), 8); for (const k of ['k_f:6', 'lp:0', 'k_t:10', 'lp:1', 'k_b:2', 'lp:2', 'k_a:7', 'lp:3', 'k_r:5', 'k_one:1']) await pg.click(`[data-set="${k}"]`); await pg.fill('.name input', 'Zoé'); await step(40); await snap('moi');
+await go('look'); await step(30); assert.equal(await ev(() => __game.cfg.me), 8); for (const k of ['k_f:6', 'lk:3', 'lp:0', 'k_t:10', 'lp:1', 'k_b:2', 'lp:2', 'k_a:7', 'lp:3', 'k_r:5', 'lk:4', 'k_one:1', 'lk:0']) await pg.click(`[data-set="${k}"]`); await pg.fill('.name input', 'Zoé'); await step(40); await snap('moi');
 assert.deepEqual(await ev(() => __game.cfg.kit.f + ',' + __game.cfg.kit.t + ',' + __game.cfg.kit.one), '6,10,1'); await go('lookok'); await step(30); await snap('accueil'); assert.match(await text('.who'), /Zoé/); assert(await ev(() => __game.who(8).pic?.startsWith('data:image')), 'portrait');
 await pg.click('.rail [data-go=play]'); await pg.click('.hub [data-go=quick]'); await step(5); await snap('match'); assert(await ev(() => [...document.querySelectorAll('img[data-own]')].every(e => e.src.startsWith('data:'))));
 // career: title in the first tournament

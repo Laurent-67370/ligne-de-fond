@@ -43,6 +43,9 @@ export class Athlete {
     else {
       to.set(REST); const put = (c, a) => to.set(a, AT[c]);
       if (p.mood === 2) { put('R', [.17, 1.84, -.2]); put('D', [0, 1, 0]); put('N', [0, 0, -1]); put('L', [-.17, 1.84, -.2]); put('two', [0]); put('c', [.0]); put('l', [-.05]); } // the cup, over the head
+      else if (p.mood > 0 && g.cheer === 1) { put('R', [.36, 1.98, -.12]); put('D', [.35, 1, 0]); put('N', [0, 0, -1]); put('L', [-.36, 1.98, -.12]); put('two', [0]); put('c', [0]); put('l', [-.06]); } // both arms up
+      else if (p.mood > 0 && g.cheer === 2) { put('R', [.27, .8, -.1]); put('D', [.12, -.8, -.55]); put('N', [-1, 0, 0]); put('L', [-.2, 2.1, -.16]); put('two', [0]); put('c', [0]); put('l', [-.1]); } // to the sky
+      else if (p.mood > 0 && g.cheer === 3) { put('R', [.3, 1.98, -.14]); put('D', [.1, 1, -.1]); put('N', [0, 0, -1]); put('L', [-.27, .86, -.1]); put('two', [0]); put('c', [0]); put('l', [-.03]); } // the racquet greets the crowd
       else if (p.mood > 0) { put('R', [.27, .84, -.22]); put('D', [.1, -.2, -.95]); put('N', [-1, 0, 0]); put('L', [-.27, 1.3, -.34]); put('two', [0]); put('c', [.03]); put('l', [.04]); } // the fist comes up
       else if (p.mood < 0) { put('R', [.27, .76, -.1]); put('D', [.12, -.8, -.55]); put('N', [-1, 0, 0]); put('L', [-.27, .78, -.06]); put('two', [0]); put('c', [.02]); put('l', [.3]); }
     }
@@ -143,7 +146,7 @@ export class Athlete {
     const lk = S.look.clone().sub(nk); lk.y -= r.toHead.y + r.eye; const yaw = clamp(Math.atan2(-lk.x, -lk.z), -1.25, 1.25), pit = clamp(Math.atan2(lk.y, Math.hypot(lk.x, lk.z)), -.6, .75) - (S.low = (S.low || 0) + ((p.mood < 0 ? .4 : 0) - (S.low || 0)) * (1 - Math.exp(-dt * 3)));
     this.#face(p, dt);
     hd.rotation.set(pit, yaw, 0, 'YXZ'); nb.quaternion.copy(ch.quaternion).slerp(hd.quaternion, .45); hd.position.copy(on(nb, r.toHead));
-    if (this.tail) this.tail.rotation.set(Math.PI - .55 - S.run * .6 + Math.sin(cyc * 2) * .12 * S.run, 0, Math.sin(cyc) * .25 * S.run);
+    if (this.tail) if (this.tail.still) this.tail.rotation.set(1.2, 0, 0); else this.tail.rotation.set(Math.PI - .55 - S.run * .6 + Math.sin(cyc * 2) * .12 * S.run, 0, Math.sin(cyc) * .25 * S.run);
   }
   #face(p, dt) {
     const f = this.rig.face, u = p.s ? p.s.u : 9, hard = p.s ? (p.s.k === 'serve' || p.s.k === 'smash' ? 1 : .35 + .65 * (p.s.pw ?? .5)) : 0;

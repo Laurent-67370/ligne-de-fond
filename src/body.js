@@ -1,5 +1,6 @@
 // Loads the players built by tools/bodies/build.py and turns them into skinned meshes.
 import * as T from '../vendor/three.module.min.js';
+import { clothPlaces, decorate, skinPic, hairGeo, glasses, girth, seam, keep } from './custom.js';
 
 const DIR = 'assets/players/', cache = {}, V = a => new T.Vector3(...a);
 export const B = Object.fromEntries(['pelvis', 'belly', 'chest', 'neck', 'clavR', 'clavL', 'upR', 'upL', 'foR', 'foL', 'wrR', 'wrL', 'haR', 'haL', 'thR', 'thL', 'shR', 'shL', 'ftR', 'ftL', 'head'].map((n, i) => [n, i]));
@@ -10,6 +11,19 @@ export const preload = (ids, dir = DIR) => Promise.all([pic('eye'), pic('strands
   const b = await (await fetch(dir + id + '.bin')).arrayBuffer(), n = new DataView(b).getUint32(0, true);
   cache[id] = { m: JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, n))), b, o: 4 + n };
 })]);
+
+// What a player of one's own needs (custom.js) is loaded face by face, when somebody wears it.
+const extra = {}, asked = {};
+export const ready = id => !!extra[id];
+export const loadExtra = id => asked[id] ||= Promise.all([pic(id + '-bare'), pic(id + '-masks'), fetch(DIR + id + '-extra.bin').then(r => r.arrayBuffer())]).then(([, , b]) => {
+  const n = new DataView(b).getUint32(0, true), m = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, n))), o = 4 + n;
+  for (const e of Object.values(m.parts)) { e.i = new Uint16Array(b, o + e.i[0], e.i[1]); e.p = Float32Array.from(new Int16Array(b, o + e.p, e.n * 3), v => v / 16000); e.nm = Float32Array.from(new Int8Array(b, o + e.nm, e.n * 3), v => v / 127); e.c = Float32Array.from(new Uint8Array(b, o + e.c, e.n), v => v / 255); } extra[id] = m;
+}).catch(() => { delete asked[id]; });
+function gearGeo(e, col) { // cap or headband, in the colour of the accessories
+  const g = new T.BufferGeometry(), c = rgb(col).map(v => lin[v]), C = new Float32Array(e.n * 3); for (let i = 0; i < e.n; i++) for (let k = 0; k < 3; k++) C[i * 3 + k] = c[k] * e.c[i] ** 2.2;
+  g.setAttribute('position', new T.BufferAttribute(e.p, 3)); g.setAttribute('normal', new T.BufferAttribute(e.nm, 3)); g.setAttribute('color', new T.BufferAttribute(C, 3)); g.setIndex(new T.BufferAttribute(e.i, 1)); return g;
+}
+function beheaded(g) { const I = g.attributes.skinIndex.array, F = g.index.array, out = []; for (let i = 0; i < F.length; i += 3) if (I[F[i] * 4] !== HEAD) out.push(F[i], F[i + 1], F[i + 2]); g.setIndex(out); }
 
 // Orientation with +Y along a→b and -Z as close as possible to fwd.
 const X = V([0, 0, 0]), Y = V([0, 0, 0]), Z = V([0, 0, 0]), M4 = new T.Matrix4();
@@ -41,27 +55,28 @@ function tex(n, srgb = true, wrap = false) { const t = new T.Texture(pics[n]); t
 // ---- colours of one's own: every texel of the clothes is a base colour times a shade. Find both, then paint again.
 const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)), maps = {};
 function nearest(r, g, b, refs) { let best = 0, bs = 1, be = 1e9; for (let k = 0; k < refs.length; k++) { const c = refs[k], s = Math.max(.36, Math.min(1.2, (r * c[0] + g * c[1] + b * c[2]) / (c[0] * c[0] + c[1] * c[1] + c[2] * c[2]))), e = (r - c[0] * s) ** 2 + (g - c[1] * s) ** 2 + (b - c[2] * s) ** 2 + k * 2; if (e < be) { be = e; best = k; bs = s; } } return [best, bs]; }
-const seam = v => v < .33 ? .45 : v < .7 ? .45 + (v - .33) * .19 : .52 + (v - .7) * .33; // the shirt is on the left of the texture, the skirt or shorts on the right
 function clothMap(d) {
   if (maps[d.id]) return maps[d.id]; const im = pics[d.id + '-cloth'], w = im.width, h = im.height, c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(im, 0, 0); const p = x.getImageData(0, 0, w, h).data;
   const n = w * h, slot = new Uint8Array(n), sh = new Uint8Array(n), top = rgb(d.top), bot = rgb(d.bot), acc = rgb(d.band || d.cap || '#f4f4f0'), up = [top, acc, bot], lo = [bot, acc, top]; let last = -1, lu = 0, res = [0, 1];
   for (let i = 0; i < n; i++) { const o = i * 4, u = i % w / w < seam(i / n), key = p[o] << 16 | p[o + 1] << 8 | p[o + 2]; if (key !== last || u !== lu) { last = key; lu = u; res = nearest(p[o], p[o + 1], p[o + 2], u ? up : lo); } slot[i] = u ? (res[0] ? 2 : 0) : res[0] === 0 ? 1 : res[0] === 1 ? 2 : 0; sh[i] = Math.min(255, res[1] * 200); }
   return maps[d.id] = { w, h, slot, sh };
 }
-function dye(d) {
+const dye = (d, g, j) => canvasTex(keep(['c', d.id, d.kit.w, d.kit.m, d.kit.i && d.name, d.kit.i, ...Object.values(d.look)].join(), () => paintCloth(d, g, j)));
+function paintCloth(d, g, j) {
   const { w, h, slot, sh } = clothMap(d), c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d'), im = x.createImageData(w, h), p = new Uint32Array(im.data.buffer), lut = [d.look.top, d.look.bot, d.look.acc].map(k => { const q = rgb(k); return Uint32Array.from({ length: 256 }, (_, s) => { const v = q.map(e => Math.min(255, e * s / 200 | 0)); return (255 << 24 | v[2] << 16 | v[1] << 8 | v[0]) >>> 0; }); });
-  for (let i = 0; i < p.length; i++) p[i] = lut[slot[i]][sh[i]]; x.putImageData(im, 0, 0); const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 4; return t;
+  for (let i = 0; i < p.length; i++) p[i] = lut[slot[i]][sh[i]]; decorate(p, w, h, slot, sh, d, clothPlaces(g, w, h), j); x.putImageData(im, 0, 0); return c;
 }
-const HEAD = 20;
+const HEAD = 20, canvasTex = c => { const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 4; return t; };
 function dyeParts(g, d, all) { // headband, cap, socks and shoes are painted vertex by vertex
   const C = g.attributes.color, I = g.attributes.skinIndex, to = [d.look.acc, d.look.top, d.look.bot].map(k => rgb(k).map(v => lin[v])), enc = v => 255 * (v <= .0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - .055), own = [rgb(d.band || d.cap || '#f4f4f0'), rgb(d.top), rgb(d.bot), [244, 244, 240]];
   for (let i = 0; i < C.count; i++) { const c = [C.getX(i), C.getY(i), C.getZ(i)], q = c.map(enc); let k = 0, s; if (all || I.getX(i) === HEAD) s = nearest(...q, [own[0]])[1]; else { [k, s] = nearest(...q, [own[3], own[1], own[2]]); if (!k) continue; } s = s ** 2.2; C.setXYZ(i, ...to[k].map(v => Math.min(1, v * s))); }
 }
 
 export function makeBody(d, root) {
-  const c = cache[d.id], { m } = c, j = {}; for (const [k, v] of Object.entries(m.j)) j[k] = Array.isArray(v[0]) ? v.map(V) : V(v);
+  const c = cache[d.id], { m } = c, x = d.kit && extra[d.id], K = d.kit, redo = x && (K.c || K.x), j = {}; for (const [k, v] of Object.entries(m.j)) j[k] = Array.isArray(v[0]) ? v.map(V) : V(v);
+  const geos = Object.fromEntries(Object.entries(m.parts).filter(([n]) => !redo || !['hair', 'tail', 'tie'].includes(n)).map(([n, e]) => [n, geo(c, e)])); if (K && K.w !== 1) for (const n of ['skin', 'cloth', 'plain']) girth(geos[n], K.w - 1);
   const S = o => new T.MeshStandardMaterial(o), mats = {
-    skin: S({ map: tex(d.id + '-skin'), vertexColors: true, roughness: .5 }), cloth: S({ map: d.look ? dye(d) : tex(d.id + '-cloth'), normalMap: tex(d.id + '-folds', false), roughness: .88, side: T.DoubleSide }),
+    skin: S({ map: x ? canvasTex(skinPic(d, x, pics[d.id + '-bare'], pics[d.id + '-masks'])) : tex(d.id + '-skin'), vertexColors: true, roughness: .5 }), cloth: S({ map: d.look ? dye(d, geos.cloth, j) : tex(d.id + '-cloth'), normalMap: tex(d.id + '-folds', false), roughness: .88, side: T.DoubleSide }),
     plain: S({ vertexColors: true, roughness: .62 }), eyes: S({ map: tex('eye'), roughness: .12 }),
     hair: S({ map: tex('strands', false, true), vertexColors: true, color: d.hair, roughness: .68, alphaTest: .2, side: T.DoubleSide }) };
   mats.tail = mats.hair; mats.tie = mats.plain;
@@ -80,13 +95,18 @@ export function makeBody(d, root) {
     const t = j.toe[i].clone().sub(j.ank[i]); bind[B.ftR + i].p.copy(j.ank[i]); bind[B.ftR + i].q.setFromAxisAngle(up, Math.atan2(-t.x, -t.z));
   }
   const one = V([1, 1, 1]), sk = new T.Skeleton(bones, bind.map(b => new T.Matrix4().compose(b.p, b.q, one).invert())), I = new T.Matrix4(), meshes = {};
-  for (const [n, e] of Object.entries(m.parts)) {
-    const g = geo(c, e); if (d.look && (n === 'plain' || n === 'tie')) dyeParts(g, d, n === 'tie'); if (n === 'tail' || n === 'tie') { meshes[n] = new T.Mesh(g, mats[n]); meshes[n].castShadow = true; continue; }
+  for (const [n, g] of Object.entries(geos)) {
+    if (x && K.x && n === 'plain') beheaded(g); if (d.look && (n === 'plain' || n === 'tie')) dyeParts(g, d, n === 'tie'); if (n === 'tail' || n === 'tie') { meshes[n] = new T.Mesh(g, mats[n]); meshes[n].castShadow = true; continue; }
     const o = meshes[n] = new T.SkinnedMesh(g, mats[n]); o.bind(sk, I); o.frustumCulled = false; o.castShadow = n !== 'eyes'; o.receiveShadow = n === 'skin' || n === 'cloth'; root.add(o);
   }
-  let tail = null; if (meshes.tail) { tail = new T.Group(); tail.add(meshes.tail, meshes.tie); tail.position.copy(V(m.tie)).sub(j.head); bones[B.head].add(tail); }
+  let still = false; if (x) { // hair, headgear and glasses follow the head
+    const head = new T.Group(), put = (n, g, mt) => { const o = meshes[n] = new T.Mesh(g, mt); o.castShadow = true; return o; }; head.position.copy(j.head).negate(); bones[B.head].add(head);
+    if (redo) { const h = hairGeo(d, x); still = h.still; if (h.hair) head.add(put('hair', h.hair, mats.hair)); if (h.tail) { put('tail', h.tail, mats.hair); put('tie', h.tie, S({ color: d.look.acc, roughness: .6 })); } }
+    if (K.x && d.gear) head.add(put('gear', gearGeo(x.parts[d.gear], d.look.acc), mats.plain)); if (K.v) { const g = glasses(K.v, x); head.add(g); g.children.forEach((o, i) => { meshes['g' + i] = o; }); g.userData.mats.forEach((e, i) => { mats['g' + i] = e; }); }
+  }
+  let tail = null; if (meshes.tail) { tail = new T.Group(); tail.add(meshes.tail, meshes.tie); tail.still = still; tail.position.copy(V(m.tie)).sub(j.head); bones[B.head].add(tail); }
   const inv = q => q.clone().invert(), len = (a, b) => a.distanceTo(b);
-  return { bones, tail, face: meshes.skin.morphTargetInfluences || [0, 0, 0], mats: Object.values(mats), hs: m.hs, hipY: mid.y, hip: Math.abs(j.hip[0].x), ank: j.ank[0].y, eye: m.eyeUp - j.head.y,
+  return { bones, tail, face: meshes.skin.morphTargetInfluences || [0, 0, 0], mats: Object.values(mats), hs: m.hs * (K ? 1 + (K.s - 2) * .026 : 1), hipY: mid.y, hip: Math.abs(j.hip[0].x), ank: j.ank[0].y, eye: m.eyeUp - j.head.y,
     th: len(j.hip[0], j.knee[0]), shn: len(j.knee[0], j.ank[0]), up: len(j.sh[0], j.elb[0]), fo: len(j.elb[0], j.wr[0]),
     toBelly: j.belly.clone().sub(mid), toChest: j.chest.clone().sub(j.belly), toNeck: j.neck.clone().sub(j.chest), toHead: j.head.clone().sub(j.neck), toClav: j.clav.map(p => p.clone().sub(j.chest)), toSh: j.sh.map(p => p.clone().sub(j.chest)),
     grip: [0, 1].map(i => j.grip[i].clone().sub(j.wr[i]).applyQuaternion(inv(bind[B.haR + i].q))), twist: [0, 1].map(i => inv(bind[B.haR + i].q).multiply(bind[B.foR + i].q)),

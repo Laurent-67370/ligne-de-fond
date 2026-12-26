@@ -9,7 +9,7 @@ import scipy.sparse.csgraph
 from scipy.ndimage import distance_transform_edt, gaussian_filter, map_coordinates
 from scipy.spatial import cKDTree
 from PIL import Image
-HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.join(HERE, '..', '..'); MH = os.path.join(sys.argv[1], 'makehuman', 'data'); CROWD = '--crowd' in sys.argv; sys.argv = [a for a in sys.argv if a != '--crowd']; OUT = os.path.join(ROOT, 'tools', 'bodies', '.crowd') if CROWD else os.path.join(ROOT, 'assets', 'players'); os.makedirs(OUT, exist_ok=True)
+HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.join(HERE, '..', '..'); MH = os.path.join(sys.argv[1], 'makehuman', 'data'); CROWD = '--crowd' in sys.argv; EXTRA = '--extra' in sys.argv; sys.argv = [a for a in sys.argv if a not in ('--crowd', '--extra')]; OUT = os.path.join(ROOT, 'tools', 'bodies', '.crowd') if CROWD else os.path.join(ROOT, 'assets', 'players'); os.makedirs(OUT, exist_ok=True)
 PL = json.loads(subprocess.check_output(['node', '--input-type=module', '-e', f"import {{PLAYERS}} from {json.dumps('file://' + os.path.abspath(os.path.join(ROOT, 'src/data.js')))};console.log(JSON.stringify(PLAYERS))"]))
 # Morphology: race mix, muscle and weight (0..1, .5 = average), height, face targets, iris, stubble, hair length
 A = lambda **k: k
@@ -275,7 +275,7 @@ def build(d):
     shells = []; NS = 5 if not f else 3
     for i in range(NS):
         t = i / (NS - 1); q_ = {**HP}; q_['v'] = HP['v'] + HP['hn'] * (HP['th'] * (.35 + .65 * t) + .0006)[:, None] ; q_['al'] = np.clip(.5 + .5 * HP['den'] / 1.1, 0, 1) * (1 - .62 * t) if i else np.clip(.42 + .75 * HP['den'], 0, 1); q_['sh'] = np.full(len(HP['v']), .80 + .20 * t); shells.append(q_)
-    HR = join(shells); tail = None
+    HR = join(shells); tail = None; BARE = HP
     if d.get('tail'):
         n_, m_ = 16, 22; ps = []; al = []; sh = []; uv = []
         for s_, (gr_, a0) in enumerate(((.8, 1), (1, .62), (1.16, .38))):
@@ -321,15 +321,17 @@ def build(d):
             for _ in range(2): r = (np.roll(r, 1) + 2 * r + np.roll(r, -1)) / 4 
             ro.append(org + dd * (r + o_)[:, None])
         T_ = {'v': np.concatenate(ro), 'F': grid((len(levels), n_), a1 > 6)}; outward(T_, HC); T_['w'] = np.zeros((len(T_['v']), len(BN))); T_['w'][:, 20] = 1; T_['c'] = hexm(len(T_['v']), col); return T_
-    if d.get('band'): AC.append(ring([-.017, -.016, -.008, .008, .016, .017], [-.001, .0025, .0036, .0036, .0025, -.001], d['band']))
-    if d.get('cap'):
-        lv = [-.012, -.011, .006]; C_ = ring(lv, [.003, .0085, .0095], d['cap']); base_ = C_['v'][-48:]; org = np.array([0, ey + LV * hh + .006, HC[2]]); tp = np.array([0, top + .020, HC[2] + .012]); ro = [C_['v']]
+    def headband(col): return ring([-.017, -.016, -.008, .008, .016, .017], [-.001, .0025, .0036, .0036, .0025, -.001], col)
+    def hat(col):
+        lv = [-.012, -.011, .006]; C_ = ring(lv, [.003, .0085, .0095], col); base_ = C_['v'][-48:]; org = np.array([0, ey + LV * hh + .006, HC[2]]); tp = np.array([0, top + .020, HC[2] + .012]); ro = [C_['v']]
         for t in np.linspace(.12, 1, 9): ro.append(mix(org, tp, np.sin(t * np.pi / 2)) + (base_ - org) * max(np.cos(t * np.pi / 2), .001) ** .72)
-        C_ = {'v': np.concatenate(ro), 'F': grid((len(ro) - 1 + 3, 48))}; outward(C_, HC); C_['c'] = hexm(len(C_['v']), d['cap']); an = np.tile(np.arange(48), len(ro) + 2); C_['c'][an % 8 == 0] *= .82; C_['w'] = np.zeros((len(C_['v']), len(BN))); C_['w'][:, 20] = 1; AC.append(C_)
-        an = np.linspace(-1.12, 1.12, 25); fr_ = ring([-.009], [.006], d['cap'], 25, -1.12, 1.12)['v'] if False else None; b0 = C_['v'][48:96]; aa_ = np.arctan2(b0[:, 0], -(b0[:, 2] - HC[2])); od = np.argsort(aa_); inn = np.c_[[np.interp(an, aa_[od], b0[od][:, i_]) for i_ in range(3)]].T; ro = []
+        C_ = {'v': np.concatenate(ro), 'F': grid((len(ro) - 1 + 3, 48))}; outward(C_, HC); C_['c'] = hexm(len(C_['v']), col); an = np.tile(np.arange(48), len(ro) + 2); C_['c'][an % 8 == 0] *= .82; C_['w'] = np.zeros((len(C_['v']), len(BN))); C_['w'][:, 20] = 1; pass
+        an = np.linspace(-1.12, 1.12, 25); fr_ = ring([-.009], [.006], col, 25, -1.12, 1.12)['v'] if False else None; b0 = C_['v'][48:96]; aa_ = np.arctan2(b0[:, 0], -(b0[:, 2] - HC[2])); od = np.argsort(aa_); inn = np.c_[[np.interp(an, aa_[od], b0[od][:, i_]) for i_ in range(3)]].T; ro = []
         for t in np.linspace(0, 1, 6): ex_ = np.cos(an / 1.12 * np.pi / 2) ** .6 * .072 * t; ro.append(inn + np.c_[np.zeros(25), -ex_ * .16 - .012 * (an / 1.12) ** 2 * t, -ex_])
         U_ = np.concatenate(ro); B_ = {'v': np.r_[U_, U_ - [0, .0035, 0]], 'F': np.r_[grid((6, 25), False), grid((6, 25), False)[:, ::-1] + 150]}; nn = np.cross(*(lambda q_: (q_[1] - q_[0], q_[2] - q_[0]))(B_['v'][B_['F'][60]])); B_['F'] = B_['F'] if nn[1] > 0 else B_['F'][:, ::-1]
-        ed = [125 + i_ for i_ in range(25)]; B_['F'] = np.r_[B_['F'], [[a_, b_, b_ + 150] for a_, b_ in zip(ed, ed[1:])], [[a_, b_ + 150, a_ + 150] for a_, b_ in zip(ed, ed[1:])], [[b_, a_, b_ + 150] for a_, b_ in zip(ed, ed[1:])], [[b_ + 150, a_, a_ + 150] for a_, b_ in zip(ed, ed[1:])]]; B_['c'] = np.r_[hexm(150, d['cap']), hexm(150, d['cap']) * .6]; B_['w'] = np.zeros((300, len(BN))); B_['w'][:, 20] = 1; AC.append(B_)
+        ed = [125 + i_ for i_ in range(25)]; B_['F'] = np.r_[B_['F'], [[a_, b_, b_ + 150] for a_, b_ in zip(ed, ed[1:])], [[a_, b_ + 150, a_ + 150] for a_, b_ in zip(ed, ed[1:])], [[b_, a_, b_ + 150] for a_, b_ in zip(ed, ed[1:])], [[b_ + 150, a_, a_ + 150] for a_, b_ in zip(ed, ed[1:])]]; B_['c'] = np.r_[hexm(150, col), hexm(150, col) * .6]; B_['w'] = np.zeros((300, len(BN))); B_['w'][:, 20] = 1; return [C_, B_]
+    if d.get('band'): AC.append(headband(d['band']))
+    if d.get('cap'): AC += hat(d['cap'])
     if d.get('tail'): 
         a = np.linspace(0, 6.2832, 14, endpoint=False); ro = [np.c_[np.cos(a) * r, np.full(14, y_), np.sin(a) * r * .9] for r, y_ in ((.012, .006), (.019, .009), (.021, .016), (.019, .023), (.012, .026))]; E_ = {'v': np.concatenate(ro), 'F': grid((5, 14))}; outward(E_); E_['c'] = hexm(70, acc); E_['w'] = np.zeros((70, len(BN))); E_['w'][:, 20] = 1; TIE = E_
     AC = join(AC)
@@ -343,11 +345,12 @@ def build(d):
     mp = open(os.path.join(MH, 'eyes/low-poly/low-poly.mhclo')).read().split('verts 0')[1].split(); mp = np.array([int(x_) for x_ in mp[:len(ov)]]); tr = [t_ for f_ in of for t_ in ([f_[0], f_[1], f_[2]], [f_[0], f_[2], f_[3]])[:len(f_) - 2]]; tr = np.array(tr); uq, iv = np.unique(tr.reshape(-1, 2), axis=0, return_inverse=True); EY = {'v': v[mp[uq[:, 0]]], 'uv': np.array(ot)[uq[:, 1]], 'F': iv.reshape(-1, 3)}; EY['w'] = np.zeros((len(uq), len(BN))); EY['w'][:, 20] = 1
     # ---- occlusion, textures
     for G in (SK, CL, AC, EY, HR): G['n'] = normals(G)
-    scene = trimesh.util.concatenate([trimesh.Trimesh(G['v'], G['F'], process=False) for G in (SK, CL, AC)] + ([trimesh.Trimesh(shells[-1]['v'], shells[-1]['F'], process=False)]))
+    scene = trimesh.util.concatenate([trimesh.Trimesh(G['v'], G['F'], process=False) for G in ((SK, CL) if EXTRA else (SK, CL, AC))] + ([] if EXTRA else [trimesh.Trimesh(shells[-1]['v'], shells[-1]['F'], process=False)]))
     for G in (SK, CL, AC): G['ao'] = ao(scene, G['v'], G['n'])
     AC['c'] = np.clip(AC['c'], 0, 1) * (.45 + .55 * AC['ao'])[:, None]
     W, Hh = 1536, 1024; rad_ = np.linalg.norm((SK['v'] - HC)[:, [0, 2]], axis=1)[SK['F']].mean(1); im, cov = raster(SK['uv'], SK['F'][np.argsort(rad_)], np.c_[SK['v'], SK['n'], SK['ao'], SK['lip'], SK['hd']], W, Hh); q_ = im[..., :3]; nm = im[..., 3:6]; X, Y, Z = q_[..., 0], q_[..., 1], q_[..., 2]; hdm = im[..., 8] > .5; front = hdm & (Z < HC[2] - .0)
     skin = hexc(d['skin']); lum = skin.mean(); col = np.tile(skin, (Hh, W, 1)); redt = np.array([1.05, .86, .84]) if lum > .45 else np.array([1.02, .90, .88]); mul = lambda m, c_: col.__imul__(1 + (np.asarray(c_) - 1) * m[..., None])
+    MK = [np.zeros((Hh, W))] * 5
     blob = lambda c_, r_: np.exp(-(((q_ - c_) / r_) ** 2).sum(-1)); nose = SK['v'][(SK['hd'] > .5) & (np.abs(SK['v'][:, 0]) < .01) & (SK['v'][:, 1] < ey - .02) & (SK['v'][:, 1] > ey - .06)]; nose = nose[nose[:, 2].argmin()]
     mul(np.clip(.5 + .5 * noise(q_ * 55, 1, 3), 0, 1), [.985, .94, .93]); mul(np.clip(noise(q_ * 260, 2, 2), 0, 1) * .5, [.95, .92, .90])
     for s_ in (0, 1):
@@ -357,15 +360,35 @@ def build(d):
         el = eye[s_]; dx = X - e[0]; rx = .0165; upl = ey + .0052 * np.sqrt(np.clip(1 - (dx / rx) ** 2, 0, 1)) + .0005; lw = ey - .0052 * np.sqrt(np.clip(1 - (dx / rx) ** 2, 0, 1)); on = front & (np.abs(dx) < rx) & (Z < ez + .02)
         up_ = np.exp(-((Y - upl) / .0016) ** 2) * on; mul(np.clip(up_, 0, 1) * (.85 if f else .6), [.16, .13, .13]); mul(np.exp(-((Y - lw) / .0014) ** 2) * on * (.45 if f else .3), [.3, .24, .24])
         t = (dx * sg + .017) / .040; arc = ey + .0205 + .0052 * np.sin(np.clip(t, 0, 1) * 2.3) - .0035 * np.clip(t - .55, 0, 1) * 2 + (0.0015 if f else -.001); wd = (.0043 if not f else .0030) * np.interp(t, [0, .12, .5, 1], [.55, 1, .9, .25]); st = noise(np.stack([X * 900 + Y * 700 * sg, Y * 260, X * 0], -1), 9, 2)
-        b_ = np.exp(-np.abs((Y - arc) / wd) ** 2.6) * (sm(-.06, .06, t) * sm(1.08, .86, t)) * front * (Z < ez + .05); hc = hexc(d['hair']) * .75 + .02; kb = np.clip(b_ * (.86 + .3 * st), 0, 1) * k['brow'] * .92; col[:] = col * (1 - kb[..., None]) + hc * kb[..., None]
+        b_ = np.exp(-np.abs((Y - arc) / wd) ** 2.6) * (sm(-.06, .06, t) * sm(1.08, .86, t)) * front * (Z < ez + .05); hc = hexc(d['hair']) * .75 + .02; kb = np.clip(b_ * (.86 + .3 * st), 0, 1) * k['brow'] * .92
+        if EXTRA: MK[0] = np.maximum(MK[0], kb)
+        else: col[:] = col * (1 - kb[..., None]) + hc * kb[..., None]
     lp = sm(.30, .62, im[..., 7]) * front; lc = skin * ([.90, .64, .63] if lum > .45 else [.92, .68, .70]) * (np.array([1.04, .92, .95]) if f else 1); col[:] = col * (1 - .78 * lp[..., None]) + lc * .78 * lp[..., None]
     lv_ = SK['v'][(SK['lip'] > .5) & (SK['hd'] > .5)]; my = np.median(lv_[:, 1]); mz = lv_[:, 2].min(); mw = np.abs(lv_[:, 0]).max(); jaw_ = front & (Y < ey - .02)
-    if k['beard']:
-        chinp = SK['v'][(SK['hd'] > .5) & (np.abs(SK['v'][:, 0]) < .01) & (SK['v'][:, 1] < my - .02) & (SK['v'][:, 1] > my - .055)]; cy = chinp[:, 1].min(); aa_ = np.abs(np.arctan2(X, -(Z - HC[2]))); upb = np.interp(aa_, [0, .22, .38, .7, 1.1, 1.45, 1.6], [my + .021, my + .020, my + .006, my - .004, ey - .035, ey + .0, ey]); bm = sm(-.004, .010, upb - Y) * sm(cy - .028, cy + .004, Y) * sm(1.62, 1.42, aa_) * (1 - lp) * (1 - .8 * blob([0, my - .011, mz], [.010, .005, .02])); rn = gaussian_filter(np.random.RandomState(5).randn(Hh, W), (1.5, .7)); dots = .66 + .5 * np.clip(rn / rn.std() * .8, -1, 1); kb = np.clip(bm * dots * k['beard'], 0, .9); hc = hexc(d['hair']) * .7 + .03; col[:] = col * (1 - kb[..., None]) + mix(skin * .5, hc, .6) * kb[..., None]
+    if k['beard'] or EXTRA:
+        chinp = SK['v'][(SK['hd'] > .5) & (np.abs(SK['v'][:, 0]) < .01) & (SK['v'][:, 1] < my - .02) & (SK['v'][:, 1] > my - .055)]; cy = chinp[:, 1].min(); aa_ = np.abs(np.arctan2(X, -(Z - HC[2]))); upb = np.interp(aa_, [0, .22, .38, .7, 1.1, 1.45, 1.6], [my + .021, my + .020, my + .006, my - .004, ey - .035, ey + .0, ey]); bm = sm(-.004, .010, upb - Y) * sm(cy - .028, cy + .004, Y) * sm(1.62, 1.42, aa_) * (1 - lp) * (1 - .8 * blob([0, my - .011, mz], [.010, .005, .02])); rn = gaussian_filter(np.random.RandomState(5).randn(Hh, W), (1.5, .7)); dots = .66 + .5 * np.clip(rn / rn.std() * .8, -1, 1); kb = np.clip(bm * dots * k['beard'], 0, .9); hc = hexc(d['hair']) * .7 + .03
+        if EXTRA: bm = bm * sm(cy - .022 + .045 * aa_, cy + .004 + .045 * aa_, Y); MK[2] = bm * dots; MK[3] = MK[2] * sm(.40, .32, aa_) * (1 - .0 * bm); MK[4] = MK[2] * sm(my - .001, my + .004, Y) * sm(.42, .34, aa_)
+        else: col[:] = col * (1 - kb[..., None]) + mix(skin * .5, hc, .6) * kb[..., None]
     # scalp under the hair, joints
-    den = (Y - hline(q_.reshape(-1, 3)).reshape(Y.shape)) / .02; sc_ = sm(-.2, .9, den) * hdm; hc = hexc(d['hair']) * .8; col[:] = col * (1 - .9 * sc_[..., None]) + hc * .9 * sc_[..., None]
+    den = (Y - hline(q_.reshape(-1, 3)).reshape(Y.shape)) / .02; sc_ = sm(-.2, .9, den) * hdm; hc = hexc(d['hair']) * .8
+    if EXTRA: MK[1] = sc_
+    else: col[:] = col * (1 - .9 * sc_[..., None]) + hc * .9 * sc_[..., None]
     for i in range(2): mul(blob(j['knee'][i] + [0, .0, -.05], [.045, .045, .05]) * .6, redt * .97); mul(blob(j['elb'][i] + [0, 0, .03], [.035, .035, .04]) * .6, redt * .96); mul(blob(j['gal'][i] * .08 + j['wr'][i], [.045] * 3) * .5, redt)
-    aoo = np.maximum(im[..., 6], np.where(Y < ank + .16, .85, .35)); col *= (1 - (1 - aoo)[..., None] * np.array([.70, .79, .81])); col = np.clip(col, 0, 1); Image.fromarray((col[::-1] * 255).astype(np.uint8)).save(f"{OUT}/{d['id']}-skin.webp", quality=86, method=6)
+    aoo = np.maximum(im[..., 6], np.where(Y < ank + .16, .85, .35)); col *= (1 - (1 - aoo)[..., None] * np.array([.70, .79, .81])); col = np.clip(col, 0, 1)
+    if EXTRA: # what a player of one's own needs: a bare head, the masks of hair and beards, a cap and a headband that fit
+        Image.fromarray((col[::-1] * 255).astype(np.uint8)).save(f"{OUT}/{d['id']}-bare.webp", quality=84, method=6)
+        x0 = int(W * .41); mk = np.concatenate([m_[::-1][:, x0:] for m_ in MK]); Image.fromarray((np.clip(mk, 0, 1) * 255).astype(np.uint8)).resize(((W - x0) // 2, Hh * 5 // 2), Image.LANCZOS).save(f"{OUT}/{d['id']}-masks.webp", quality=80, method=6)
+        gear = {}; bare = trimesh.Trimesh(SK['v'], SK['F'], process=False)
+        for n_, lv_, sl_ in (('band', .64, .14), ('cap', .56, .02)):
+            LV, SL = lv_, sl_; G = headband('#ffffff') if n_ == 'band' else join(hat('#ffffff')); G['n'] = normals(G); G['c'] = np.clip(G['c'], 0, 1)[:, 0] * (.5 + .5 * ao(trimesh.util.concatenate([bare, trimesh.Trimesh(G['v'], G['F'], process=False)]), G['v'], G['n'])); gear[n_] = G
+        gear['scalp'] = {'v': BARE['v'], 'n': BARE['hn'], 'F': BARE['F'], 'c': np.clip(BARE['den'] / 8 + .125, 0, 1)}
+        hv = SK['v'][SK['hd'] > .5]; near = lambda x0_, x1_, y0_, y1_: hv[(np.abs(hv[:, 0]) >= x0_) & (np.abs(hv[:, 0]) <= x1_) & (hv[:, 1] > y0_) & (hv[:, 1] < y1_)]; side = hv[(np.abs(hv[:, 1] - ey) < .012) & (np.abs(hv[:, 2] - HC[2]) < .02)]
+        fl_ = lambda a: np.round(np.asarray(a, float), 5).tolist(); buf = b''; meta = {'ey': fl_(ey), 'hh': fl_(hh), 'hc': fl_(HC), 'tie': fl_(tie), 'eyes': fl_(ec), 'face': fl_(near(.012, .05, ey - .02, ey + .022)[:, 2].min()), 'bridge': fl_(near(0, .008, ey - .008, ey + .004)[:, 2].min()), 'wide': fl_(np.abs(side[:, 0]).max()), 'skin': d['skin'], 'beard': k['beard'], 'hair': k['hair'], 'parts': {}}
+        def put(a, t):
+            nonlocal buf; buf += b'\0' * (-len(buf) % 4); o_ = len(buf); buf += np.ascontiguousarray(a).astype(t).tobytes(); return o_
+        for n_, G in gear.items(): N = len(G['v']); meta['parts'][n_] = {'n': N, 'i': [put(G['F'], '<u2'), G['F'].size], 'p': put(np.round(G['v'] * 16000), '<i2'), 'nm': put(np.round(G['n'] * 127), 'i1'), 'c': put(np.clip(G['c'], 0, 1) * 255, 'u1')}
+        js = json.dumps(meta, separators=(',', ':')).encode(); js += b' ' * (-len(js) % 4); open(f"{OUT}/{d['id']}-extra.bin", 'wb').write(struct.pack('<I', len(js)) + js + buf); print(d['id'], len(buf) // 1024, 'Ko', {n_: len(G['v']) for n_, G in gear.items()}, meta['face'], meta['bridge'], meta['wide'], flush=True); return
+    Image.fromarray((col[::-1] * 255).astype(np.uint8)).save(f"{OUT}/{d['id']}-skin.webp", quality=86, method=6)
     # cloth texture and wrinkle normals
     W, Hh = 1536, 768; ks_ = ['v', 'ao', 'kind', 'fs', 'fp', 'lt', 'at', 'aw', 'col', 'hem', 'slv']; im, cov = raster(CL['uv'], CL['F'], np.c_[tuple(CL[z] for z in ks_)], W, Hh); q_ = im[..., :3]; a_ = {z: im[..., 2 + i_] for i_, z in enumerate(ks_) if i_}; tc, bc = hexc(d['top']), hexc(d['bot']); trim = hexc(acc if acc != d['top'] else d['bot']); kd = a_['kind'].round(); X, Y, Z = q_[..., 0], q_[..., 1], q_[..., 2]
     col = np.where((kd == 0)[..., None], tc, bc); lay = lambda m, c_: col.__setitem__(slice(None), col * (1 - m[..., None]) + np.asarray(c_) * m[..., None]); line = lambda x_, a0, a1: sm(a0 - .0012, a0 + .0012, x_) * sm(a1 + .0012, a1 - .0012, x_); on = kd == 0; wv = lambda c_: c_ * .86 if c_.mean() > .5 else c_ * 1.25 + .03
@@ -399,7 +422,8 @@ def build(d):
         meta['parts'][n_] = e
     js = json.dumps(meta, separators=(',', ':')).encode(); js += b' ' * (-len(js) % 4); open(f"{OUT}/{d['id']}.bin", 'wb').write(struct.pack('<I', len(js)) + js + buf); print('  ', tris, 'triangles', {n_: len(G['F']) for n_, G in PT.items()}, len(buf) // 1024, 'Ko', flush=True)
 
-if __name__ == '__main__':
+if __name__ == '__main__' and EXTRA: ids = sys.argv[2:] or [d['id'] for d in PL]; [build(d) for d in PL if d['id'] in ids]
+elif __name__ == '__main__':
     e = Image.open(os.path.join(MH, 'eyes/materials/brown_eye.png')).convert('RGB').resize((512, 512), Image.LANCZOS); e.save(f'{OUT}/eye.webp', quality=88)
     r = np.random.RandomState(7); n = 512; t = np.zeros((n, n)); 
     for s, a in ((1, .5), (3, .35), (9, .3)): t += a * gaussian_filter(r.randn(n, n), (26 * s ** .3, s * .8), mode='wrap') / gaussian_filter(r.randn(n, n), (26 * s ** .3, s * .8), mode='wrap').std()

@@ -2,7 +2,7 @@ import * as T from '../vendor/three.module.min.js';
 import * as cm from './camera.js';
 import { DT, R, predict } from './physics.js';
 import { FORMATS } from './rules.js';
-import { PLAYERS, COURTS, LEVELS, COLORS, COLOR_NAMES, HAIRS, HAIR_NAMES, KIT, EVEN, ME, YOU, who, dress, validKit } from './data.js';
+import { PLAYERS, COURTS, LEVELS, COLORS, COLOR_NAMES, HAIRS, HAIR_NAMES, SKINS, SKIN_NAMES, CUTS, BEARDS, GEAR, GLASSES, SIZES, BUILDS, INITIALS, CHEERS, PREPS, FINISHES, SERVES, PATTERNS, KIT, KIT_MAX, EVEN, ME, YOU, who, dress, validKit } from './data.js';
 import * as car from './career.js';
 import { DRILLS, score as drillScore, starsFor, pace } from './drills.js';
 import { LESSONS } from './lessons.js';
@@ -10,14 +10,15 @@ import { Match } from './match.js';
 import { Duel } from './duel.js';
 import { Room, Bell } from './net.js';
 import { Athlete } from './athlete.js';
-import { preload } from './body.js';
+import { preload, loadExtra, ready } from './body.js';
+import { shirtPic } from './custom.js';
 await preload(PLAYERS.map(p => p.id));
 import { buildVenue, loadCrowd } from './venue.js';
 import { Alive, loadKids } from './alive.js';
 await Promise.all([loadCrowd(), loadKids()]);
 import * as snd from './audio.js';
 import { VERSION } from './version.js';
-import { HELP, VISIT, DEMOS, findQ, answer, Guide, Coach } from './guide.js';
+import { HELP, VISIT, DEMOS, findQ, answer, sided, Guide, Coach } from './guide.js';
 import { TABS, PLAYS, MINE, tabOf, hub, rail, icon, face, list, pickPlayer, pickCourt, seg, bars, stage, courtPic, swatches, starRow, helpTabs, helpBody, EMO, emoBar, friendCard, nameField, digits, keypad, seat } from './ui.js';
 import { inp, handlers, poll, bindTouch } from './input.js';
 
@@ -25,7 +26,7 @@ const $ = s => document.querySelector(s), clamp = (v, a, b) => v < a ? a : v > b
 const nat = window.LigneNative, buzz = ms => { if (cfg.vib) nat ? nat.vibrate(ms) : navigator.vibrate?.(ms); };
 const load = (k, d) => { try { return { ...d, ...JSON.parse(localStorage.getItem(k) || '{}') }; } catch { return { ...d }; } };
 const save = () => localStorage.setItem('ldf.cfg', JSON.stringify(cfg));
-const cfg = load('ldf.cfg', { q: 1, speed: 1, timing: 0, assist: 1, cam: 0, mark: 1, vib: 1, autoCC: 1, fx: 2, crowd: 2, me: 0, op: 2, court: 0, fmt: 1, lvl: 0, name: '', kit: null, voice: 1, intro: 1, cdif: 0, pk: 'quick', learnt: 0, sky: 0, tv: 1, mus: 1, tips: 1, aide: 0 });
+const cfg = load('ldf.cfg', { q: 1, speed: 1, timing: 0, assist: 1, cam: 0, mark: 1, vib: 1, autoCC: 1, fx: 2, crowd: 2, me: 0, op: 2, court: 0, fmt: 1, lvl: 0, name: '', kit: null, voice: 1, intro: 1, cdif: 0, pk: 'quick', learnt: 0, pad: null, sky: 0, tv: 1, mus: 1, tips: 1, aide: 0 });
 cfg.kit = validKit(cfg.kit); if (cfg.me === ME && !cfg.kit || cfg.me > ME) cfg.me = 0;
 const VOL = [0, .45, .9], SPEEDS = [.78, .9, 1];
 const applyVol = () => { snd.vol.fx = VOL[cfg.fx]; snd.vol.crowd = VOL[cfg.crowd]; snd.vol.music = VOL[cfg.mus]; if (venue) snd.venue(venue.indoor ? .5 : venue.people > 2000 ? .35 : .12, venue.people); };
@@ -48,13 +49,14 @@ props.add(ballM, blob, ring, markM, trail); const life = new Alive(props);
 const SKY = ['Habituel', 'Matin', 'Soir', 'Nuit', 'Couvert', 'Varié']; let dice = 1; const skyNow = () => cfg.sky === 5 ? dice : cfg.sky;
 
 function setVenue(id) { const k = id + cfg.q + (COURTS.find(c => c.id === id).decor === 'hall' ? '' : skyNow()); if (k === venueKey) return; venue?.scene.remove(props); men.forEach(m => m.root.removeFromParent()); venue?.dispose(); venue = buildVenue(gl, id, cfg.q, skyNow()); venueKey = k; venue.scene.add(props); life.ground(venue.court.surf, venue.glow); life.kids.u.uL.value.set(venue.light); men.forEach(m => venue.scene.add(m.root)); applyVol(); }
-function setMen(a, b) { const k = [a, b].map(d => d.id + JSON.stringify(d.kit || 0)).join(); if (k === menKey) return; men.forEach(m => { m.root.removeFromParent(); m.dispose(); }); men = [new Athlete(a), new Athlete(b)]; men.forEach(m => venue.scene.add(m.root)); menKey = k; }
+const gone = []; // players that have left are freed after the next picture: the new ones then reuse their shaders
+function setMen(a, b) { const k = [a, b].map(d => d.id + JSON.stringify(d.kit || 0) + (d.kit?.i ? d.name : '') + (d.kit ? ready(d.id) : '')).join(); if (k === menKey) return; men.forEach(m => { m.root.removeFromParent(); gone.push(m); }); men = [new Athlete(a), new Athlete(b)]; men.forEach(m => venue.scene.add(m.root)); menKey = k; }
 
 let lastB = [0, 9, 0, 0]; // where the ball was, and whether it was falling: in a replay this finds the bounces again
 function drawSnap(s, dt) {
   const clay = venue.court.surf === 'clay', live = mode === 'play' && !M?.demo; men.forEach(m => { m.clay = clay; });
   if (mode === 'replay' && dt > 0 && dt < .2) { const up = s.b[1] > lastB[1], d = Math.max(.001, dt); if (up && lastB[3] && lastB[1] < .25) life.bounce(lastB[0], lastB[2], 22, (s.b[0] - lastB[0]) / d, (s.b[2] - lastB[2]) / d, false); lastB = [...s.b, up ? 0 : 1]; } else lastB = [...s.b, 0];
-  men[0].update(s.p[0], 1, s.b, dt); men[1].update(s.p[1], -1, s.b, dt);
+  men[0].racket.visible = !(M?.show && menuCam === 24); men[0].update(s.p[0], 1, s.b, dt); men[1].update(s.p[1], -1, s.b, dt);
   ballM.position.set(...s.b); ballM.rotation.x += dt * 14; const d = cam.position.distanceTo(ballM.position); ballM.scale.setScalar(ccView ? 1 : clamp(d / 11, 1, 2.3));
   blob.position.set(s.b[0], .009, s.b[2]); blob.material.opacity = clamp(.42 - s.b[1] * .07, .08, .42); blob.scale.setScalar(ballM.scale.x * (.8 + s.b[1] * .12)); blob.visible = !ccView;
   tpts.unshift([...s.b]); if (tpts.length > TN || dt === 0) tpts.length = Math.min(tpts.length, TN); const P = trailG.attributes.position, C = trailG.attributes.color;
@@ -83,6 +85,7 @@ function aimCam(kind, s, dt, snap) {
   else if (kind === 13 || kind === 14) { const q = s.p[kind - 13], g = kind === 13 ? -1 : 1; wp.set(q.x + 2.2, 1.5, q.z + g * 3.8); wt.set(q.x, 1.05, q.z); fov = 42; k = 7; }
   else if (kind === 20) { orbit += dt * .07; wp.set(Math.sin(orbit) * 15 + 3, 4.6 + Math.sin(orbit * .7) * 2.6, Math.cos(orbit) * 21); wt.set(3.2 * Math.cos(orbit), .8, 0); fov = 40; k = 2; } // menu
   else if (kind === 21 || kind === 22) { const q = s.p[kind - 21], g = kind === 21 ? 1 : -1; wp.set(q.x + g * 2.3, 1.55, q.z - g * 4.2); wt.set(q.x, .82, q.z); fov = 34; k = 5; } // the player, face on
+  else if (kind === 24) { const q = s.p[0], h = who(cfg.me).f ? 1.47 : 1.52; wp.set(q.x + .72, h + .1, q.z - 1.9); wt.set(q.x, h, q.z); fov = 25; k = 5; } // the face
   else if (kind === 23) { const q = s.p[0], a = Math.sin(time * .22) * .45; wp.set(q.x + Math.sin(a) * 4.7, 1.5, q.z - Math.cos(a) * 4.7); wt.set(q.x, 1.42, q.z); fov = 36; k = 3; } // the cup
   else if (kind === 15 && fr) { cm.eye(fr, s, wp, wt); fov = fr.fov; k = 14; } // the free camera
   let f = kind < 20 && kind !== 15 ? Math.min(75, fov * Math.sqrt(wide)) : fov; if (tn?.on) { f = Math.min(80, f * 100 / tn.z); cm.place(kind, tn, real, wp, wt); cm.keep(kind, real, wp, wt, f, asp); }
@@ -255,10 +258,10 @@ function tickReplay(dt) {
 }
 
 // ================================================================= menus
-let scr = '', back = null, tab = '', helpTab = '', dropAsk = false;
+let hudWas = false, scr = '', back = null, tab = '', helpTab = '', dropAsk = false;
 const focusKey = b => b && ['go', 'set', 'inc', 'dec', 'help', 'inv', 'duels', 'drill', 'sk', 'opt', 'cat', 'q', 'demo'].filter(k => b.dataset[k]).map(k => `[data-${k}="${b.dataset[k]}"]`)[0];
 function screen(html, onBack = null, cls = '') {
-  const e = $('#screen'), same = html && scr === (cls || 'x'), y = e.querySelector('.pane,.full')?.scrollTop, was = same && focusKey($('#screen .nav')); scr = html ? cls || 'x' : ''; camOn = scr === 'cam'; back = onBack; e.innerHTML = html; e.classList.toggle('in', !same);
+  const e = $('#screen'), same = html && scr === (cls || 'x'), y = e.querySelector('.pane,.full')?.scrollTop, was = same && focusKey($('#screen .nav')); scr = html ? cls || 'x' : ''; const H = $('#hud'), pv = scr === 'padset'; if (pv && !H.classList.contains('prev')) { hudWas = H.hidden; H.hidden = false; } if (!pv && H.classList.contains('prev')) H.hidden = mode === 'menu' || hudWas; H.classList.toggle('prev', pv); camOn = scr === 'cam'; back = onBack; e.innerHTML = html; e.classList.toggle('in', !same);
   if (same && y) e.querySelector('.pane,.full').scrollTop = y; // changing a setting keeps the place
   if (html && (was || inp.pad)) (was && $('#screen ' + was) || $('#screen .go') || $('#screen button'))?.classList.add('nav');
 }
@@ -289,9 +292,10 @@ function showcase(op = who(cfg.op), court = cfg.court) {
 }
 // A stroke on demand, with its ball: [kind, type, contact x, y, z] around the player.
 const SHOW = [['fh', 'top', .8, 1, -.38], ['bh', 'slice', -.78, .95, -.38], ['serve', 'flat', .22, 2.72, -.4], ['fh', 'flat', .8, 1.05, -.38], ['bh', 'top', -.78, 1, -.38]]; let demoS = null, showN = 0, idleT = 0;
-function showStroke(loud, pick = null) { if (!M?.show || demoS && !pick) return; const [k, ty, x, y, z] = pick || SHOW[showN++ % SHOW.length]; demoS = { k, ty, x, y, z, loud, i: menuCam === 22 ? 1 : 0, u: k === 'serve' ? -1.25 : -.75 }; tpts = []; idleT = 0; }
+let cheerS = 0;
+function showStroke(loud, pick = null) { if (!M?.show || menuCam === 24 || demoS && !pick) return; const [k, ty, x, y, z] = pick || SHOW[showN++ % SHOW.length]; demoS = { k, ty, x, y, z, loud, i: menuCam === 22 ? 1 : 0, u: k === 'serve' ? -1.25 : -.75 }; tpts = []; idleT = 0; }
 function tickShow(s, dt) {
-  const D = demoS; s.b = [Math.sin(time * .5) * .8, 1.45, menuCam === 22 ? -8 : 8]; for (const p of s.p) p.toss = -2; ballM.visible = trail.visible = false;
+  const D = demoS; s.b = [Math.sin(time * .5) * .8, 1.45, menuCam === 22 ? -8 : 8]; for (const p of s.p) p.toss = -2; ballM.visible = trail.visible = false; if (cheerS > 0) { cheerS -= dt; s.p[0].mood = 1; return; }
   if (!D) { if ((idleT += dt) > 7 && tab === 'home') showStroke(false); return; }
   const was = D.u, q = s.p[D.i], g = D.i ? -1 : 1, sv = D.k === 'serve'; D.u += dt; const u = D.u; if (u > 1.1) { demoS = null; return; }
   if (was < 0 && u >= 0 && D.loud) { snd.hit(.7, D.ty, 0, false); buzz(20); cheer = .35; snd.applause(.25); }
@@ -304,18 +308,18 @@ const OPT = { tips: ['Conseils en match', ['Non', 'Oui']], speed: ['Vitesse', ['
 const optRow = k => { if (k === '+cam') return `<div class="line tune"><button class="mini" data-go="camset">${icon('opts')}Régler cette vue</button></div>`; const [n, v, h] = OPT[k]; const r = seg(k, n, v, cfg[k], h?.[cfg[k]]); return k === 'sky' ? r.replace('class="', 'class="whole ') : ['tv', 'intro', 'mark', 'tips'].includes(k) ? r.replace('class="', 'class="half ') : r; };
 // Settings by subject, so that none of them needs scrolling
 const THEMES = [['game', 'Jeu', ['speed', 'timing', 'assist', 'mark', 'tips', 'autoCC']], ['img', 'Image', ['q', 'cam', 'sky', 'tv', 'intro', '+cam']], ['snd', 'Son', ['fx', 'crowd', 'mus', 'voice', 'vib']], ['cmd', 'Commandes']]; let optTab = 'game';
-const optBody = () => { const ks = THEMES.find(t => t[0] === optTab)[2]; if (ks) return `<div class="cols">${ks.map(optRow).join('')}</div>`; helpTab ||= inp.pad ? 'pad' : inp.touch ? 'touch' : 'keys'; return `<div class="helpbar">${helpTabs(helpTab)}${mode === 'pause' ? '' : `<button class="mini" data-go="learn">${icon('train')}Revoir les leçons</button>`}</div>${helpBody(helpTab)}`; };
+const optBody = () => { const ks = THEMES.find(t => t[0] === optTab)[2]; if (ks) return `<div class="cols">${ks.map(optRow).join('')}</div>`; helpTab ||= inp.pad ? 'pad' : inp.touch ? 'touch' : 'keys'; return `<div class="helpbar">${helpTabs(helpTab)}<button class="mini" data-go="padset">${icon('opts')}Boutons</button>${mode === 'pause' ? '' : `<button class="mini" data-go="learn">${icon('train')}Leçons</button>`}</div>${helpTab === 'touch' ? sided(helpBody(helpTab), padOf().l) : helpBody(helpTab)}`; };
 const optTabs = () => `<div class="seg tabs">${THEMES.map(([k, t]) => `<button data-opt="${k}" aria-pressed="${k === optTab}">${t}</button>`).join('')}</div>`;
 // The same settings open as a tab from the menus, and over the match from the pause.
 // ================================================================= help
 const guide = new Guide($('#guide'), () => snd.ui(true)); let cat = 'start', ques = '', demo = -1;
-const helpFor = { duo: 'duo', opts: 'set', prof: 'set', look: 'set' };
+const helpFor = { duo: 'duo', opts: 'set', prof: 'me', look: 'me' };
 function openHelp() { ques = ''; demo = -1; if (mode === 'pause') cat = 'shots'; else if (tab !== 'aide') cat = helpFor[tab] || 'start'; if (!cfg.aide) { cfg.aide = 1; save(); delete document.body.dataset.fresh; } aide(); }
 function aide() {
   const halt = mode === 'pause', Q = ques && findQ(ques), C = HELP.find(c => c[0] === cat), dev = inp.pad ? 'pad' : inp.touch ? 'touch' : 'keys';
   const act = [], b = (cls, attr, ic, t) => act.push(`<button class="${cls}" ${attr}>${ic ? icon(ic) : ''}<span>${t}</span></button>`);
   if (Q) { if (Q.show && !halt) b('go', 'data-show="1"', 'aide', 'Montrez-moi'); if (Q.lesson !== undefined && !halt) b('go', `data-try="${Q.lesson}"`, 'train', 'M’entraîner'); if (Q.drill && !halt) b('go', `data-drill="${Q.drill}"`, 'train', 'M’entraîner'); if (Q.open) b('go', `data-go="${Q.open}"`, 'help', Q.openT); }
-  const body = Q ? `<h3 class="ask">${Q.q}</h3>${Q.demo ? `<div class="chips">${DEMOS.map((d, i) => `<button data-demo="${i}" aria-pressed="${i === demo}">${d[0]}</button>`).join('')}</div><p class="big">${demo < 0 ? halt ? 'Touchez un coup pour savoir quand le jouer.' : 'Touchez un coup : votre joueur vous le montre.' : DEMOS[demo][1]}</p>` : `<${answer(Q, dev).length > 1 ? 'ol' : 'ol class="one"'}>${answer(Q, dev).map(t => `<li>${t}</li>`).join('')}</ol>`}<div class="btns">${act.join('')}<button class="sec" data-q="">Autres questions</button></div>`
+  const body = Q ? `<h3 class="ask">${Q.q}</h3>${Q.demo ? `<div class="chips">${DEMOS.map((d, i) => `<button data-demo="${i}" aria-pressed="${i === demo}">${d[0]}</button>`).join('')}</div><p class="big">${demo < 0 ? halt ? 'Touchez un coup pour savoir quand le jouer.' : 'Touchez un coup : votre joueur vous le montre.' : DEMOS[demo][1]}</p>` : `<${answer(Q, dev).length > 1 ? 'ol' : 'ol class="one"'}>${answer(Q, dev).map(t => `<li>${dev === 'touch' ? sided(t, padOf().l) : t}</li>`).join('')}</ol>`}<div class="btns">${act.join('')}<button class="sec" data-q="">Autres questions</button></div>`
     : `<div class="seg cats">${HELP.map(([k, t]) => `<button data-cat="${k}" aria-pressed="${k === cat}">${t}</button>`).join('')}</div><div class="qs">${C[2].map(q => `<button data-q="${q.id}"><span>${q.q}</span>${icon('right')}</button>`).join('')}</div>`;
   if (halt) screen(`<div class="full aide"><h2><button class="bk" data-go="back" aria-label="Retour à la pause">${icon('left')}</button>Aide</h2>${body}</div>`, () => { if (ques) { ques = ''; aide(); } else { mode = 'play'; pause(); } }, 'pause-aide');
   else { rivals(); showcase(); menuCam = 21; tabbed('aide', `<h2>Aide<button class="mini" data-go="visit">${icon('play')}Visite guidée</button></h2>${body}`, stage('me', cfg.me), 'aide'); if (ques) back = () => { ques = ''; aide(); }; }
@@ -325,8 +329,9 @@ function options() {
   else tabbed('opts', `<h2>Réglages${optTabs()}</h2>${optBody()}`, '', 'wide');
 }
 function set(k, v) {
-  if (k === 'lp') { part = v; snd.ui(false); return look(); }
-  if (k.startsWith('k_')) { cfg.kit[k.slice(2)] = v; save(); snd.ui(false); return look(); } if (lookOn) return;
+  if (k === 'lp' || k === 'lk') { if (k === 'lk') { lpage = v; const e = $('#screen .pane'); if (e) e.scrollTop = 0; } else part = v; lockT = ''; snd.ui(false); return look(); }
+  if (k.startsWith('k_')) { const n = k.slice(2); cfg.kit[n] = v; lockT = ''; if (n === 'm' && v && cfg.kit.n === cfg.kit.t) cfg.kit.n = cfg.kit.t ? 0 : 3; save(); snd.ui(false); look(); if (GEST[n]) showStroke(false, GEST[n]); if (n === 'e') { demoS = null; cheerS = 2.2; } return; } if (lookOn) return;
+  if (k === 'pl') { padOf().l = v; save(); applyPad(); snd.ui(false); return padScreen(); }
   if (k === 'cdif' || k === 'cfmt') { snd.ui(false); const C = loadCar(); if (C) { C[k.slice(1)] = v; saveCar(C); } cfg[k === 'cdif' ? 'cdif' : 'fmt'] = v; save(); return carScreen(); }
   if (k === 'me' && v === ME) wear();
   if (cfg[k] === v && !STEP[k]) return; const d = v > cfg[k] ? 1 : -1; cfg[k] = v; if (tab === 'quick' && k === 'me' && cfg.op === cfg.me) cfg.op = (cfg.op + 1) % 8; if (k === 'op' && cfg.op === cfg.me) cfg.op = (cfg.op + d + 8) % 8; save(); snd.ui(false);
@@ -345,6 +350,23 @@ function setTune(k, v) {
   const r = cm.TUNE.find(q => q[0] === k), n = clamp(Math.round(v * 10) / 10, r[2], r[3]); ((cfg.cams ||= {})[cfg.cam] ||= {})[k] = n; save(); const i = $(`#screen [data-k=${k}]`); if (!i) return; if (document.activeElement !== i || +i.value !== n) i.value = n; i.parentElement.querySelector('output').textContent = Math.round(n) + r[6]; $('[data-go=camreset]').disabled = !cm.tuneOf(cfg.cams, cfg.cam).on;
 }
 const stepTune = (k, d) => { const r = cm.TUNE.find(q => q[0] === k), v = cm.tuneOf(cfg.cams, cfg.cam)[k]; setTune(k, (d > 0 ? Math.floor(v / r[4] + 1e-6) + 1 : Math.ceil(v / r[4] - 1e-6) - 1) * r[4]); };
+// ---- the touch controls: size, opacity, place, hand
+const padOf = () => { const p = cfg.pad ||= {}; for (const [k, v] of Object.entries({ s: 100, o: 100, l: 0, x: 0, y: 0, u: 0, w: 0 })) if (!Number.isFinite(p[k])) p[k] = v; return p; }; // x, y: the strokes, u, w: the stick, in parts of the height
+function applyPad() { const p = padOf(), H = $('#hud'), st = (n, v) => H.style.setProperty(n, v); inp.size = p.s / 100; st('--pk', p.s / 100); st('--po', p.o / 100); st('--px', p.x * innerHeight + 'px'); st('--py', p.y * innerHeight + 'px'); st('--su', p.u * innerHeight + 'px'); st('--sw', p.w * innerHeight + 'px'); H.classList.toggle('left', !!p.l); }
+function setPad(k, v) { padOf()[k] = clamp(Math.round(v / 5) * 5, k === 's' ? 70 : 30, k === 's' ? 140 : 100); save(); applyPad(); inside(); const i = $(`#screen [data-pr=${k}]`); if (i) { i.value = cfg.pad[k]; i.parentElement.querySelector('output').textContent = cfg.pad[k] + ' %'; } }
+// Moves a group by some pixels, never out of the screen.
+function shove(w, dx, dy) { const p = padOf(), r = $(w ? '#stick' : '#shots').getBoundingClientRect(), H = innerHeight, m = 4; dx = clamp(dx, Math.min(0, m - r.left), Math.max(0, innerWidth - m - r.right)); dy = clamp(dy, Math.min(0, m - r.top), Math.max(0, H - m - r.bottom)); if (r.left < m) dx = Math.max(dx, m - r.left); if (r.top < m) dy = Math.max(dy, m - r.top); if (r.right > innerWidth - m) dx = Math.min(dx, innerWidth - m - r.right); if (r.bottom > H - m) dy = Math.min(dy, H - m - r.bottom); if (w) { p.u += dx / H; p.w += dy / H; } else { p.x += dx / H; p.y += dy / H; } applyPad(); }
+const inside = () => { if (scr === 'padset') { shove(0, 0, 0); shove(1, 0, 0); save(); } };
+let padBack = null, grab = null;
+function padScreen(b) {
+  if (b) padBack = b; const p = padOf(), row = (k, n, lo, hi) => `<div class="tn"><b>${n}</b><button data-pd="${k}:-1" aria-label="${n}, moins">−</button><input type="range" data-pr="${k}" min="${lo}" max="${hi}" step="5" value="${p[k]}" aria-label="${n}"><button data-pd="${k}:1" aria-label="${n}, plus">+</button><output>${p[k]} %</output></div>`;
+  screen(`<div class="pane padp"><p>Glissez les boutons et le stick où vous voulez.</p>${row('s', 'Taille', 70, 140)}${row('o', 'Visibilité', 30, 100)}${seg('pl', '', ['Droitier', 'Gaucher'], p.l)}<div class="btns"><button class="go" data-go="padok"><span>Valider</span></button><button class="sec" data-go="padreset">D’origine</button></div></div>`, () => padBack?.(), 'padset'); inside();
+}
+document.addEventListener('input', e => { if (e.target.dataset?.pr) setPad(e.target.dataset.pr, +e.target.value); });
+document.addEventListener('pointerdown', e => { if (scr !== 'padset' || e.target.closest('.padp') || grab || guide.on) return; const d = q => { const r = $(q).getBoundingClientRect(); return Math.max(0, Math.abs(e.clientX - (r.left + r.right) / 2) - r.width / 2) + Math.max(0, Math.abs(e.clientY - (r.top + r.bottom) / 2) - r.height / 2); }; grab = [e.pointerId, d('#stick') < d('#shots') ? 1 : 0, e.clientX, e.clientY]; });
+document.addEventListener('pointermove', e => { if (grab?.[0] !== e.pointerId) return; shove(grab[1], e.clientX - grab[2], e.clientY - grab[3]); grab[2] = e.clientX; grab[3] = e.clientY; });
+for (const n of ['pointerup', 'pointercancel']) document.addEventListener(n, e => { if (grab?.[0] === e.pointerId) { grab = null; save(); } });
+addEventListener('resize', () => applyPad());
 const camOpen = () => { if (mode === 'play') pause(); if (mode === 'pause') camScreen(() => { mode = 'play'; pause(); }); };
 document.addEventListener('input', e => { if (e.target.dataset?.k && camOn) setTune(e.target.dataset.k, +e.target.value); });
 // Fingers on the picture, in the settings and in the replay: one turns, two zoom (and slide the free camera).
@@ -399,7 +421,7 @@ function duelsScreen() {
 }
 function roomData(d) {
   const l = d.l; if (l) {
-    const f = { v: l.v, n: clean(l.n) || 'Joueur', u: /^[a-z0-9]{24}$/.test(l.u) && l.u !== myId ? l.u : '', p: l.p === ME && validKit(l.k) ? YOU : int(l.p, 8), k: l.p === ME ? validKit(l.k) : null, rd: !!l.rd, id: l.id | 0, c: int(l.c, 5), f: int(l.f, 4), s: int(l.s, 3) }, was = JSON.stringify(foe); foe = f; if (f.k) { const kit = JSON.stringify(f.k), o = who(YOU); if (o.name !== f.n || JSON.stringify(o.kit) !== kit) { dress(YOU, f.k, f.n); if (!who(YOU).pic) picQ.add(YOU); } } if (f.u) meet({ ...f, p: f.k ? f.k.f : f.p });
+    const f = { v: l.v, n: clean(l.n) || 'Joueur', u: /^[a-z0-9]{24}$/.test(l.u) && l.u !== myId ? l.u : '', p: l.p === ME && validKit(l.k) ? YOU : int(l.p, 8), k: l.p === ME ? validKit(l.k) : null, rd: !!l.rd, id: l.id | 0, c: int(l.c, 5), f: int(l.f, 4), s: int(l.s, 3) }, was = JSON.stringify(foe); foe = f; if (f.k) { const kit = JSON.stringify(f.k), o = who(YOU); if (o.name !== f.n || JSON.stringify(o.kit) !== kit) { dress(YOU, f.k, f.n); fetchKit(YOU); if (!who(YOU).pic) picQ.add(YOU); } } if (f.u) meet({ ...f, p: f.k ? f.k.f : f.p });
     if (!room.host) { cfg.court = f.c; cfg.fmt = f.f; const g = l.go; if (g && g.id > gameId && nready) startDuel(g.id, int(g.b, 9), g.a === ME ? YOU : int(g.a, 8), g.fs === 1 ? 1 : 0, int(g.c, 5), int(g.f, 4), int(g.s, 3)); }
     else if (f.rd && nready && f.id === gameId && f.v === PROTO) { const g = go = { id: gameId + 1, fs: Math.random() < .5 ? 1 : 0, c: cfg.court, f: cfg.fmt, s: cfg.speed, a: cfg.me, b: f.p === YOU ? ME : f.p }; startDuel(g.id, g.a, f.p, 1 - g.fs, g.c, g.f, g.s); }
     if (Array.isArray(l.em) && l.em[0] > emoGot) { emoGot = l.em[0]; bubble(foeName(), EMO[int(l.em[1], EMO.length)]); }
@@ -511,19 +533,32 @@ function playTour(intro) { const t = tour; play(false, { intro, players: [who(t.
 
 // ================================================================= my own player
 const picQ = new Set(); let lookFrom = 'home', part = 0;
-const wear = () => { if (!cfg.kit) { cfg.kit = { ...KIT }; save(); } dress(ME, cfg.kit, clean(cfg.name) || 'Moi'); if (!who(ME).pic) picQ.add(ME); };
+const wear = () => { if (!cfg.kit) { cfg.kit = { ...KIT }; save(); } dress(ME, cfg.kit, clean(cfg.name) || 'Moi'); fetchKit(ME); if (!who(ME).pic) picQ.add(ME); };
+// What a face needs to be changed arrives a moment after it is chosen: the player is then drawn again.
+function fetchKit(i) { const id = who(i).id; if (!ready(id)) loadExtra(id).then(() => { if (!ready(id) || who(i).id !== id) return; picQ.add(i); if (M && venue && M.p.some(p => p.d.id === id && p.d.kit)) setMen(M.p[0].d, M.p[1].d); }); }
 function takePics() { for (const i of picQ) { const p = who(i).pic = portrait(who(i)); document.querySelectorAll(`img[data-own="${i}"]`).forEach(e => { e.src = p; }); } picQ.clear(); }
+let sitter = null; // the last one is kept, for its shaders
 function portrait(d) { // drawn on the game's own canvas, just before the frame that covers it
   const W = 160, sc = new T.Scene(), a = new Athlete(d); sc.background = new T.Color('#3f6a5a'); sc.add(new T.HemisphereLight('#dfeaff', '#8a7462', 1.7)); const sun = new T.DirectionalLight('#fff1dc', 3); sun.position.set(-2.2, 3.4, -3); sc.add(sun, a.root); a.racket.visible = false;
   for (let i = 0; i < 20; i++) a.update({ x: 0, z: 9, vx: 0, vz: 0, ph: 0, prep: 0, h: 1, toss: -2, split: 9, s: null }, 1, [0, 1.6, -6], i ? 1 / 60 : 1); a.root.updateMatrixWorld(true); const h = a.rig.bones[20].getWorldPosition(new T.Vector3()); h.y += .07;
   const c = new T.PerspectiveCamera(19.5, 1, .05, 50); c.position.set(h.x - .32, h.y + .04, h.z - 1.05); c.lookAt(h); a.rig.face[2] = .45; gl.setPixelRatio(2); gl.setSize(W, W, false); gl.render(sc, c);
-  const o = document.createElement('canvas'); o.width = o.height = W; const x = o.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(gl.domElement, 0, 0, W, W); a.dispose(); resize(); return o.toDataURL('image/webp', .86);
+  const o = document.createElement('canvas'); o.width = o.height = W; const x = o.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(gl.domElement, 0, 0, W, W); sitter?.dispose(); sitter = a; resize(); return o.toDataURL('image/webp', .86);
 }
+const shirts = {}, shirtOf = (i, k) => shirts[[i, k.t, k.n]] ||= shirtPic(i, COLORS[k.t], COLORS[k.n]);
+function anyKit() { const k = cfg.kit, w = won(), d = n => Math.random() * n | 0; for (const n in KIT_MAX) if (!['f', 'one'].includes(n)) k[n] = d(KIT_MAX[n]); k.f = d(8); k.k = 0; if (d(2)) k.x = 0; if (d(3)) k.v = 0; k.w = 1; while (locked(k.m, w)) k.m = d(PATTERNS.length); if (PLAYERS[k.f].f) { k.d = 1; if (k.c < 3) k.c = 7; } else if (k.c > 6) k.c = 3; while (k.n === k.t) k.n = d(COLORS.length); lockT = ''; }
+// The outfits to be won: stars come from the challenges, cups from tournaments
+const won = () => ({ stars: allStars(), cups: recOf().cups + (loadCar()?.titles || []).length }), locked = (i, w = won()) => PATTERNS[i][1] && w[PATTERNS[i][1]] < PATTERNS[i][2];
+const lockText = i => { const [n, k, c] = PATTERNS[i], h = won()[k]; return `${n} : ${k === 'stars' ? `${c} étoiles aux défis` : c > 1 ? `${c} tournois gagnés` : 'un tournoi gagné'}. Vous en avez ${h}.`; };
+const GEST = { one: ['bh', 'top', -.78, 1, -.38], p: ['fh', 'top', .8, 1, -.38], q: ['fh', 'top', .8, 1, -.38], u: ['serve', 'flat', .22, 2.72, -.4] }; let lpage = 0, lockT = '';
+const PARTS = [['Haut', 't'], ['Bas', 'b'], ['Accessoires', 'a'], ['Raquette', 'r'], ['Motif', 'n']];
 function look() {
-  cfg.me = ME; wear(); save(); menuCam = 21; showcase(); const k = cfg.kit, col = (n, t) => swatches('k_' + n, t, COLORS, COLOR_NAMES, k[n]);
-  tabbed('look', `${hub(MINE, 'look')}${nameField(clean(cfg.name))}<div class="line"><div class="lab"><b>Visage</b></div><div class="pics">${PLAYERS.map((p, i) => `<button data-set="k_f:${i}" aria-pressed="${i === k.f}" aria-label="Visage ${i + 1}">${face(i)}</button>`).join('')}</div></div>
-    ${swatches('k_h', 'Cheveux', HAIRS, HAIR_NAMES, k.h)}${seg('lp', 'Couleurs', ['Haut', 'Bas', 'Accessoires', 'Raquette'], part)}${col('tbar'[part], '')}${seg('k_one', 'Revers', ['À deux mains', 'À une main'], k.one)}
-    <div class="btns"><button class="go" data-go="lookok">Terminé</button><p>Ce joueur sert dans tous les modes.</p></div>`, `<div class="stage" data-who="me"><p class="hint">Touchez le joueur pour le voir frapper</p></div>`);
+  cfg.me = ME; wear(); save(); PLAYERS.forEach(p => loadExtra(p.id)); menuCam = lpage < 2 ? 24 : 21; showcase(); const k = cfg.kit, P = PLAYERS[k.f], sg = (n, t, names, cls = '') => seg('k_' + n, t, names, k[n]).replace('class="line', `class="line ${cls}`), w = won();
+  const body = [() => `${nameField(clean(cfg.name))}<div class="line"><div class="lab"><b>Visage</b></div><div class="pics">${PLAYERS.map((p, i) => `<button data-set="k_f:${i}" aria-pressed="${i === k.f}" aria-label="Visage ${i + 1}">${face(i)}</button>`).join('')}</div></div>${swatches('k_k', 'Peau', [P.skin, ...SKINS.slice(1)], SKIN_NAMES, k.k).replace('class="sw"', 'class="sw nine"')}`,
+    () => `${sg('c', 'Coupe', CUTS, 'grid5')}${swatches('k_h', 'Couleur', HAIRS, HAIR_NAMES, k.h)}${sg('d', 'Barbe', BEARDS, 'grid3')}`,
+    () => `${sg('s', 'Taille', SIZES)}${sg('w', 'Carrure', BUILDS)}${sg('x', 'Tête', GEAR)}${sg('v', 'Lunettes', GLASSES)}`,
+    () => `<div class="line"><div class="lab"><b>Maillot</b></div><div class="pics six">${PATTERNS.map(([n], i) => locked(i, w) && i !== k.m ? `<button data-lock="${i}" class="lock" aria-label="${n}, à gagner"><img src="${shirtOf(i, k)}" alt=""></button>` : `<button data-set="k_m:${i}" aria-pressed="${i === k.m}" aria-label="${n}"><img src="${shirtOf(i, k)}" alt=""></button>`).join('')}</div><p class="tip" role="status">${lockT || PATTERNS[k.m][0]}</p></div>${seg('lp', 'Couleurs', PARTS.map(p => p[0]), part)}${swatches('k_' + PARTS[part][1], '', COLORS, COLOR_NAMES, k[PARTS[part][1]])}${sg('i', 'Initiales', INITIALS)}`,
+    () => `${sg('p', 'Préparation', PREPS)}${sg('q', 'Fin du coup', FINISHES)}${sg('one', 'Revers', ['À deux mains', 'À une main'])}${sg('u', 'Pieds, service', SERVES)}${sg('e', 'Point gagné', CHEERS)}`][lpage]();
+  tabbed('look', `${hub(MINE, 'look')}${seg('lk', '', ['Visage', 'Cheveux', 'Allure', 'Tenue', 'Gestes'], lpage).replace('class="line', 'class="line lk')}${body}`, `<div class="stage" data-who="me"><p class="hint">${lpage < 2 ? '' : lpage === 4 ? 'Touchez un geste pour le voir' : 'Touchez le joueur pour le voir frapper'}</p><div class="done"><button class="sec" data-go="lookany">Au hasard</button><button class="go" data-go="lookok">Terminé</button></div></div>`);
   lookOn = true; back = () => { lookOn = false; lookFrom === 'car' ? carScreen() : lookFrom === 'home' ? home() : profile(); };
 }
 
@@ -586,7 +621,7 @@ function drillEnd() {
 const device = () => inp.pad ? 'pad' : inp.touch ? 'touch' : 'keys';
 function coach() {
   const { i, k, done } = lesson, L = LESSONS[i], w = L.want(Math.min(k, L.n - 1)); lesson.dev = device(); document.body.dataset.hint = done ? '' : L.hint(w);
-  return `<div class="coach"><small>Leçon ${i + 1} sur ${LESSONS.length}</small><b>${L.name}</b><p>${L.text(w)[lesson.dev]}</p><div><span class="dots" aria-label="${k} sur ${L.n}">${Array.from({ length: L.n }, (_, j) => `<i class="${j < k ? 'on' : ''}"></i>`).join('')}</span><button data-act="lskip">${i + 1 < LESSONS.length ? 'Leçon suivante' : 'Terminer'}</button></div></div>`;
+  return `<div class="coach"><small>Leçon ${i + 1} sur ${LESSONS.length}</small><b>${L.name}</b><p>${lesson.dev === 'touch' ? sided(L.text(w).touch, padOf().l) : L.text(w)[lesson.dev]}</p><div><span class="dots" aria-label="${k} sur ${L.n}">${Array.from({ length: L.n }, (_, j) => `<i class="${j < k ? 'on' : ''}"></i>`).join('')}</span><button data-act="lskip">${i + 1 < LESSONS.length ? 'Leçon suivante' : 'Terminer'}</button></div></div>`;
 }
 function startLesson(i, k = 0) { const L = LESSONS[i]; tour = null; play(!L.opt, { ...L.opt, lesson: { i, k, done: false, wait: 0, type: '' }, level: LEVELS[0] }); M.o.assist = true; M.o.timing = false; lessonTarget(); }
 function lessonTarget() {
@@ -637,7 +672,7 @@ const GO = {
   home: () => { if (duel) leaveRoom(); home(); }, quick: () => { tour = null; setup('quick'); }, train: () => { tour = null; setup('train'); }, tour: () => { tour = loadTour(); tour ? draw() : setup('tour'); }, opts: options, help: () => { optTab = 'cmd'; options(); }, prof: profile, play: () => GO[PLAYS.some(p => p[0] === cfg.pk) ? cfg.pk : 'quick'](), learn: () => startLesson(0),
   now: () => play(false, { intro: true }), start: () => setupKind === 'tour' ? newTour() : play(setupKind === 'train', { intro: setupKind === 'quick' }), tplay: () => playTour(true), draw,
   car: () => { tour = null; carScreen(); }, cnew: carStart, center: () => { const c = loadCar(); car.enter(c); saveCar(c); carNote = ''; carDraw(); }, cdraw: carDraw, cplay: carPlay, crest: () => { const c = loadCar(); carNote = recap(car.rest(c)); saveCar(c); carScreen(); }, crank: carRank, cup: carSkills, cdrop: () => { if (!dropAsk) { dropAsk = true; $('[data-go=cdrop]').textContent = 'Tout effacer ?'; return; } localStorage.removeItem('ldf.car'); carNote = ''; carScreen(); },
-  look: () => { if (tab !== 'look') lookFrom = tab; if (!cfg.kit) cfg.kit = { ...KIT, f: cfg.me < 8 ? cfg.me : KIT.f }; look(); }, lookok: () => back?.(), cupok: () => endCup(), dagain: () => startDrill(drill.D.id), dnext: () => startDrill(DRILLS[(DRILLS.indexOf(drill.D) + 1) % DRILLS.length].id),
+  look: () => { if (tab !== 'look') lookFrom = tab; if (!cfg.kit) cfg.kit = { ...KIT, f: cfg.me < 8 ? cfg.me : KIT.f }; look(); }, lookok: () => back?.(), lookany: () => { anyKit(); save(); look(); }, padset: () => padScreen(options), padok: () => back?.(), padreset: () => { const l = padOf().l; cfg.pad = { l }; save(); applyPad(); padScreen(); }, cupok: () => endCup(), dagain: () => startDrill(drill.D.id), dnext: () => startDrill(DRILLS[(DRILLS.indexOf(drill.D) + 1) % DRILLS.length].id),
   tdrop: () => { if (!dropAsk) { dropAsk = true; $('[data-go=tdrop]').textContent = 'Confirmer l’abandon'; return; } dropTour(); setup('tour'); },
   camset: () => camScreen(scr === 'pause' ? () => { mode = 'play'; pause(); } : options), camok: () => back?.(), camreset: () => { delete cfg.cams?.[cfg.cam]; save(); camScreen(); },
   aide: openHelp, visit: () => { home(); guide.start(VISIT); },
@@ -646,7 +681,7 @@ const GO = {
 const ACT = { cam: () => { cfg.cam = (cfg.cam + 1) % CAMS.length; save(); say(CAMS[cfg.cam].n, '', 700); }, pause, replay: () => openReplay(false), slow: () => openReplay(true), close: openClose, lskip: () => nextLesson(), skip: () => { if (M.phase === 'over') pauseAfter = 0; } };
 document.addEventListener('click', e => {
   snd.unlock(); const b = e.target.closest('button'); if (!b) return; const d = b.dataset; document.querySelectorAll('.nav').forEach(x => x.classList.remove('nav'));
-  if (d.go) { snd.ui(true); GO[d.go](); } else if (d.set) { const [k, v] = d.set.split(':'); set(k, +v); } else if (d.tn) { snd.ui(false); const [k, v] = d.tn.split(':'); stepTune(k, +v); } else if (d.camk) { cfg.cam = +d.camk; save(); snd.ui(false); camScreen(); } else if (d.key) key(d.key); else if (d.drill) { snd.ui(true); startDrill(d.drill); } else if (d.sk) { const c = loadCar(); snd.ui(car.train(c, d.sk)); saveCar(c); carSkills(); } else if (d.inv) { snd.ui(true); duelsOf = null; invite(+d.inv); } else if (d.duels) { snd.ui(true); duelsOf = +d.duels; forget = false; duoErr = ''; duoScreen(); } else if (d.cat) { cat = d.cat; snd.ui(false); aide(); } else if (d.q !== undefined) { ques = d.q; demo = -1; snd.ui(!!ques); aide(); $('.aide').scrollTop = 0; } else if (d.demo) { demo = +d.demo; snd.ui(true); aide(); showStroke(true, DEMOS[demo][2]); } else if (d.show) { snd.ui(true); const Q = findQ(ques); home(); guide.start(Q.show); } else if (d.try) { snd.ui(true); startLesson(+d.try); } else if (d.em) sendEmo(+d.em); else if (d.help) { helpTab = d.help; snd.ui(false); options(); } else if (d.opt) { optTab = d.opt; snd.ui(false); options(); const p = $('#screen .pane,#screen .full'); p.scrollTop = 0; } else if (d.inc) change(d.inc, 1); else if (d.dec) change(d.dec, -1); else if (d.act) ACT[d.act](); else if (d.rp) rpDo(d.rp);
+  if (d.go) { snd.ui(true); GO[d.go](); } else if (d.set) { const [k, v] = d.set.split(':'); set(k, +v); } else if (d.tn) { snd.ui(false); const [k, v] = d.tn.split(':'); stepTune(k, +v); } else if (d.camk) { cfg.cam = +d.camk; save(); snd.ui(false); camScreen(); } else if (d.lock) { snd.ui(false); lockT = lockText(+d.lock); look(); } else if (d.pd) { snd.ui(false); const [k, v] = d.pd.split(':'); setPad(k, padOf()[k] + v * 10); } else if (d.key) key(d.key); else if (d.drill) { snd.ui(true); startDrill(d.drill); } else if (d.sk) { const c = loadCar(); snd.ui(car.train(c, d.sk)); saveCar(c); carSkills(); } else if (d.inv) { snd.ui(true); duelsOf = null; invite(+d.inv); } else if (d.duels) { snd.ui(true); duelsOf = +d.duels; forget = false; duoErr = ''; duoScreen(); } else if (d.cat) { cat = d.cat; snd.ui(false); aide(); } else if (d.q !== undefined) { ques = d.q; demo = -1; snd.ui(!!ques); aide(); $('.aide').scrollTop = 0; } else if (d.demo) { demo = +d.demo; snd.ui(true); aide(); showStroke(true, DEMOS[demo][2]); } else if (d.show) { snd.ui(true); const Q = findQ(ques); home(); guide.start(Q.show); } else if (d.try) { snd.ui(true); startLesson(+d.try); } else if (d.em) sendEmo(+d.em); else if (d.help) { helpTab = d.help; snd.ui(false); options(); } else if (d.opt) { optTab = d.opt; snd.ui(false); options(); const p = $('#screen .pane,#screen .full'); p.scrollTop = 0; } else if (d.inc) change(d.inc, 1); else if (d.dec) change(d.dec, -1); else if (d.act) ACT[d.act](); else if (d.rp) rpDo(d.rp);
 });
 addEventListener('pointerdown', e => { snd.unlock(); if (e.pointerType === 'touch') inp.pad = false; }, true);
 
@@ -710,8 +745,8 @@ function tick(dt) {
     const g = !M.demo && mode !== 'intro' && M.gauge(0), G = $('#gauge'); G.classList.toggle('on', !!g); if (g) { G.classList.toggle('serve', !!g.serve); G.firstElementChild.style.width = `calc(${g.v * 100}% - 4px)`; if (g.serve) G.lastElementChild.style.left = g.sweet * 100 + '%'; }
     if (ring.visible) ring.scale.setScalar(1 + Math.sin(time * 9) * .1);
   }
-  cheer *= Math.exp(-dt * .55); venue?.tick(time, mode === 'play' || mode === 'replay' ? cheer : mode === 'results' ? .8 : mode === 'cup' ? 1 : mode === 'intro' ? .3 : Math.max(.1, cheer), ballM.position); if (!window.__skipDraw) gl.render(venue.scene, cam);
+  cheer *= Math.exp(-dt * .55); venue?.tick(time, mode === 'play' || mode === 'replay' ? cheer : mode === 'results' ? .8 : mode === 'cup' ? 1 : mode === 'intro' ? .3 : Math.max(.1, cheer), ballM.position); if (!window.__skipDraw) { gl.render(venue.scene, cam); while (gone.length) gone.pop().dispose(); }
 }
-if (cfg.kit) { wear(); picQ.add(ME); } if (!cfg.aide) document.body.dataset.fresh = '1'; $('#intro').onpointerdown = endIntro;
+if (cfg.kit) { await loadExtra(PLAYERS[cfg.kit.f].id); wear(); picQ.add(ME); } applyPad(); if (!cfg.aide) document.body.dataset.fresh = '1'; $('#intro').onpointerdown = endIntro;
 bindTouch(document); resize(); setVenue(COURTS[0].id); home(); applyVol(); listen(); requestAnimationFrame(frame);
 window.__game = { guide, advise, project: (x, y, z) => { const v = new T.Vector3(x, y, z).project(cam); return [(v.x + 1) / 2 * innerWidth, (1 - v.y) / 2 * innerHeight]; }, duoTest: n => { friends = ['duo-friends', 'duo-duels', 'duo-invite'].includes(n) ? [{ u: 'x', n: 'Maximilienne', p: 4 }, { u: 'y', n: 'Léo', p: 1 }] : []; duelsOf = n === 'duo-duels' ? 0 : null; inv = null; localStorage.setItem('ldf.duo', '{"x":{"w":12,"l":9}}'); localStorage.setItem('ldf.hist', JSON.stringify(Array.from({ length: 9 }, (_, i) => ({ t: 1.76e12 - i * 9e7, u: 'x', w: i < 3 ? 1 : 0, sc: i % 2 ? '4-2' : '6-4  3-6  7-5', c: i % 5, top: [198, 204], ace: [2, 1], long: 17 })))); duo = { friends: '', duels: '', invite: 'host' }[n.slice(4)] ?? n.slice(4); if (n === 'duo-invite') { inv = friends[0]; invS = 'away'; } duel = null; foe = { v: PROTO, n: 'Maximilienne', p: 4, rd: true, id: 0 }; typed = '482'; duoErr = duo ? '' : ERR.noway; room = duo === 'host' || duo === 'lobby' ? { code: '482913', state: duo === 'host' ? 'open' : 'linked', host: true, linked: duo === 'lobby', close() { }, send() { } } : null; if (cfg.me === 4) cfg.me = 0; duoScreen(); }, results, get net() { return { friends, inv, invS, ask, bell, myId, room, foe, duel, duo, rtt }; }, get tab() { return tab; }, get tv() { return { tv, rp, wp: !!sweep, stats: !$('#stats').hidden }; }, life, plan, music: snd.musicState, get venue() { return venue; }, snd, get drill() { return drill; }, get lesson() { return lesson; }, startLesson, profile, get career() { return loadCar(); }, results, startDrill, next: () => nextPoint(), carScreen, ceremony, endIntro, who, recap, get shown() { return demoS; }, get M() { return M; }, get mode() { return mode; }, get men() { return men; }, cfg, tick, play, setup, view: (p, t, f, k = 0) => { for (let i = 0; i < 60; i++) venue.tick(time, k, ballM.position); if (cam.view?.enabled) cam.clearViewOffset(); cam.position.set(...p); cam.fov = f; cam.near = .05; cam.updateProjectionMatrix(); cam.lookAt(...t); gl.render(venue.scene, cam); }, info: () => gl.info.render, home, openReplay, openClose, side: (k = 1) => { const x = men[0].root.position.x; cam.position.set(x + 1.1 * k, 1.3, 8.2); cam.lookAt(x, .95, 12.4); cam.fov = 44; cam.updateProjectionMatrix(); gl.render(venue.scene, cam); }, info: () => gl.info.render, get camera() { return { p: cam.position.toArray(), fov: cam.fov, near: cam.near, fr, rp, tune: cm.tuneOf(cfg.cams, cfg.cam), on: camOn }; }, camScreen, camOpen, setCam: k => { cfg.cam = k; camSnap = true; }, PLAYERS };
