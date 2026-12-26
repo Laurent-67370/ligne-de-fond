@@ -46,6 +46,7 @@ Dans un navigateur : `python3 -m http.server` dans ce dossier, puis `http://loca
 - `python tools/bodies/build.py <clone de makehuman>` : reconstruit les joueurs de `assets/players/` (corps MakeHuman, CC0).
 - `node tools/players.mjs <dossier>` : photos de studio des joueurs.
 - `node tools/menus.mjs <dossier>` : vérifie que les menus tiennent sur les écrans de téléphone.
+- `src/ui.js` : éléments des menus (barre d'onglets, vignettes, réglages, scène du joueur). `node tools/thumbs.mjs <dossier>` refait les vignettes de `assets/ui/`.
 - `node tools/swing.mjs <dossier> [joueur]` : mesure chaque coup (précision du contact, enchaînement hanches, épaules, raquette, fluidité).
 - `node tools/faces.mjs <dossier>` : planche des expressions du visage.
 - Public : `python tools/bodies/build.py <clone de makehuman> --crowd` construit les douze spectateurs, `node tools/crowd.mjs <dossier>` les photographie, `python tools/bodies/atlas.py <dossier>` assemble `assets/crowd.webp`.
