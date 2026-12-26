@@ -15,7 +15,7 @@ export class Athlete {
     const add = (geo, mat, parent = g) => { const o = new T.Mesh(geo, mat); o.castShadow = true; parent.add(o); return o; };
     // Racquet, handle at the origin, pointing +Y, face normal Z
     const r = this.racket = new T.Group(); g.add(r);
-    const fr = m(d.top === '#ffffff' || d.top === '#f5f1e6' ? '#1c2c4c' : d.top, .3); fr.metalness = .3;
+    const fr = m(d.rac || (d.top === '#ffffff' || d.top === '#f5f1e6' ? '#1c2c4c' : d.top), .3); fr.metalness = .3;
     add(new T.CylinderGeometry(.0155, .017, .2, 8), dark, r).position.y = .04;
     const hoop = add(new T.TorusGeometry(.128, .0105, 8, 30), fr, r); hoop.scale.set(.98, 1.27, 1); hoop.position.y = .485;
     for (const s of [-1, 1]) { const a = add(new T.CylinderGeometry(.008, .009, .235, 6), fr, r); a.position.set(s * .036, .24, 0); a.rotation.z = -s * .33; }
@@ -39,7 +39,8 @@ export class Athlete {
     else if (p.prep > 0) pose(pick(p.h === 2 ? 'smash' : p.h < 0 ? 'bh' : 'fh', p.ty, Math.abs(p.z) < 6, g), -.6 + .4 * p.prep, null, to, g);
     else {
       to.set(REST); const put = (c, a) => to.set(a, AT[c]);
-      if (p.mood > 0) { put('R', [.27, .84, -.22]); put('D', [.1, -.2, -.95]); put('N', [-1, 0, 0]); put('L', [-.27, 1.3, -.34]); put('two', [0]); put('c', [.03]); put('l', [.04]); } // the fist comes up
+      if (p.mood === 2) { put('R', [.17, 1.84, -.2]); put('D', [0, 1, 0]); put('N', [0, 0, -1]); put('L', [-.17, 1.84, -.2]); put('two', [0]); put('c', [.0]); put('l', [-.05]); } // the cup, over the head
+      else if (p.mood > 0) { put('R', [.27, .84, -.22]); put('D', [.1, -.2, -.95]); put('N', [-1, 0, 0]); put('L', [-.27, 1.3, -.34]); put('two', [0]); put('c', [.03]); put('l', [.04]); } // the fist comes up
       else if (p.mood < 0) { put('R', [.27, .76, -.1]); put('D', [.12, -.8, -.55]); put('N', [-1, 0, 0]); put('L', [-.27, .78, -.06]); put('two', [0]); put('c', [.02]); put('l', [.3]); }
     }
     to[AT.c] += (g.crouch || 0) * (sw ? .4 : 1) * (p.mood ? 0 : 1);
