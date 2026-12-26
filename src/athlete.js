@@ -1,18 +1,11 @@
-// A procedural tennis player: bones are solved every frame from a few targets
+// A tennis player: the bones of a realistic body (body.js) are solved every frame from a few targets
 // (feet, hands, racquet, torso twist), so any stroke can meet the ball exactly.
 import * as T from '../vendor/three.module.min.js';
+import { makeBody, frame, B } from './body.js';
 
 const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z);
 const UP = V(0, 1, 0), clamp = (v, a, b) => v < a ? a : v > b ? b : v, mix = (a, b, k) => a + (b - a) * k;
 const ease = k => k * k * (3 - 2 * k);
-
-// Tapered limb along +Y, from [height 0..1, radius] pairs.
-function limb(len, prof, sx = 1, sz = 1) {
-  const pts = [new T.Vector2(0.0001, -prof[0][1] * .6)];
-  const c = new T.SplineCurve(prof.map(p => new T.Vector2(p[1], p[0] * len)));
-  pts.push(...c.getPoints(12)); pts.push(new T.Vector2(0.0001, len + prof.at(-1)[1] * .6));
-  const g = new T.LatheGeometry(pts, 14); g.scale(sx, 1, sz); return g;
-}
 
 // Stroke key poses, body space: +x right, -z towards the net. t = seconds from contact.
 // R hand, D racquet direction, L other hand, w torso twist (+ = turned right), c crouch, l forward lean
@@ -48,53 +41,9 @@ const cat = (a, b, k) => a.map((v, i) => mix(v, b[i], k));
 
 export class Athlete {
   constructor(d) {
-    this.d = d; const g = this.root = new T.Group();
-    const m = (c, r = .75) => new T.MeshStandardMaterial({ color: c, roughness: r });
-    const skin = m(d.skin, .55), top = m(d.top, .85), bot = m(d.bot, .85), white = m('#f4f4f0', .7), hair = m(d.hair, .6);
-    const shoe = m('#f7f7f5', .5), sole = m(d.top, .6), dark = m('#17181c', .4);
-    this.mats = [skin, top, bot, white, hair, shoe, sole, dark];
-    const f = d.f, add = (geo, mat, parent = g) => { const o = new T.Mesh(geo, mat); o.castShadow = true; parent.add(o); return o; };
-    const k = f ? .9 : 1; this.k = k;
-    const bone = (parts) => { const o = new T.Group(); g.add(o); for (const [geo, mat] of parts) add(geo, mat, o); return o; };
-    this.thigh = [0, 1].map(() => bone([
-      [limb(.45, [[0, .088 * k], [.3, .083 * k], [.7, .064 * k], [1, .053 * k]]), skin],
-      [limb(f ? .2 : .34, [[0, .112 * k], [.5, .112 * k], [1, .108 * k]]), bot]]));
-    this.shin = [0, 1].map(() => bone([
-      [limb(.45, [[0, .052 * k], [.28, .062 * k], [.65, .044 * k], [1, .034 * k]]), skin],
-      [limb(.17, [[0, .045], [1, .046]]).translate(0, .28, 0), white]]));
-    this.foot = [0, 1].map(() => { const o = new T.Group(); g.add(o);
-      const s = new T.SphereGeometry(1, 14, 10); add(s, shoe, o).scale.set(.052, .05, .135); o.children[0].position.set(0, .055, -.055);
-      const h = add(new T.CylinderGeometry(.04, .046, .09, 12), shoe, o); h.position.set(0, .085, .025);
-      const l = add(new T.CapsuleGeometry(.047, .17, 3, 10), sole, o); l.rotation.x = Math.PI / 2; l.scale.z = .3; l.position.set(0, .016, -.055); return o; });
-    this.upper = [0, 1].map(() => bone([
-      [limb(.29, [[0, .05 * k], [.35, .052 * k], [1, .037 * k]]), skin],
-      [limb(f ? .09 : .16, [[0, .066 * k], [1, .066 * k]]), top]]));
-    this.fore = [0, 1].map((_, i) => bone([
-      [limb(.27, [[0, .038 * k], [.3, .042 * k], [1, .025 * k]]), skin],
-      ...(i === 0 ? [[limb(.05, [[0, .033], [1, .033]]).translate(0, .2, 0), white]] : [])]));
-    this.hand = [0, 1].map(() => { const o = add(new T.SphereGeometry(.042 * k, 10, 8), skin); o.scale.set(.85, 1.1, .85); return o; });
-    // Torso: hips, shirt, shoulders
-    this.pelvis = add(limb(.17, [[0, .125], [.5, .138], [1, .122]], 1.08, .78), bot);
-    if (f) add(new T.CylinderGeometry(.135, .215, .23, 20, 1, true), bot, this.pelvis).position.y = -.02, bot.side = T.DoubleSide;
-    this.torso = add(limb(.46, f ? [[0, .118], [.35, .116], [.72, .142], [.92, .125], [1, .07]] : [[0, .128], [.35, .138], [.75, .168], [.93, .148], [1, .075]], 1.12, .72), top);
-    // Head
-    const h = this.head = new T.Group(); g.add(h);
-    const neck = add(new T.CylinderGeometry(.048 * k, .056 * k, .13, 12), skin, h); neck.position.y = -.12;
-    const sk = add(new T.SphereGeometry(.1, 20, 16), skin, h); sk.scale.set(.86, 1.12, .98);
-    const jaw = add(new T.SphereGeometry(.07, 14, 10), skin, h); jaw.position.set(0, -.062, -.026); jaw.scale.set(.88, .8, .95);
-    const nose = add(new T.ConeGeometry(.013, .036, 8), skin, h); nose.position.set(0, -.012, -.1); nose.rotation.x = -.35;
-    for (const s of [-1, 1]) {
-      const e = add(new T.SphereGeometry(.0125, 8, 6), white, h); e.position.set(s * .034, .012, -.086); e.castShadow = false;
-      const p = add(new T.SphereGeometry(.0075, 8, 6), dark, h); p.position.set(s * .034, .012, -.0965); p.castShadow = false;
-      const b = add(new T.BoxGeometry(.03, .006, .01), hair, h); b.position.set(s * .034, .036, -.094); b.castShadow = false;
-      const ear = add(new T.SphereGeometry(.018, 8, 6), skin, h); ear.position.set(s * .087, -.005, .005); ear.scale.x = .5;
-    }
-    const mouth = add(new T.BoxGeometry(.034, .005, .008), m('#8c4a42'), h); mouth.position.set(0, -.052, -.093); mouth.castShadow = false;
-    const hr = add(new T.SphereGeometry(.108, 20, 12, 0, 6.3, 0, 1.75), hair, h); hr.scale.set(.9, 1.1, 1); hr.position.set(0, .012, .012); hr.rotation.x = .32;
-    if (d.tail) { this.tail = add(limb(.26, [[0, .022], [.3, .038], [1, .008]]), hair, h); this.tail.position.set(0, .05, .105); }
-    if (d.cap) { const cm = m(d.cap); const c = add(new T.SphereGeometry(.114, 20, 10, 0, 6.3, 0, 1.45), cm, h); c.scale.set(.92, 1.05, 1.02); c.position.y = .028; c.rotation.x = .08;
-      const b = add(new T.CylinderGeometry(.085, .085, .008, 18, 1, false, Math.PI / 2, Math.PI), cm, h); b.position.set(0, .045, -.085); b.rotation.x = -.12; b.rotation.y = 0; }
-    if (d.band) { const b = add(new T.TorusGeometry(.0985, .012, 8, 26), m(d.band), h); b.rotation.x = Math.PI / 2 + .1; b.scale.set(.9, 1.02, 1.6); b.position.y = .045; }
+    this.d = d; const g = this.root = new T.Group(), r_ = this.rig = makeBody(d, g); this.tail = r_.tail; this.foot = [{ position: V() }, { position: V() }]; this.mats = [];
+    const m = (c, r = .75) => { const o = new T.MeshStandardMaterial({ color: c, roughness: r }); this.mats.push(o); return o; }, dark = m('#17181c', .4);
+    const add = (geo, mat, parent = g) => { const o = new T.Mesh(geo, mat); o.castShadow = true; parent.add(o); return o; };
     // Racquet, handle at the origin, pointing +Y, face normal Z
     const r = this.racket = new T.Group(); g.add(r);
     const fr = m(d.top === '#ffffff' || d.top === '#f5f1e6' ? '#1c2c4c' : d.top, .3); fr.metalness = .3;
@@ -108,7 +57,7 @@ export class Athlete {
     // Smoothed state
     this.s = { R: V(...READY.R), D: V(...READY.D), L: V(...READY.L), w: 0, c: .13, l: .2, h: 0, hip: 0, run: 0, two: 1, look: V(0, 1, -10), vx: 0, vz: 0, ph: 0, cyc: 0 };
     this.a = V(); this.b = V(); this.m4 = new T.Matrix4(); this.q = new T.Quaternion();
-    const hs = f ? .955 : 1.02; g.scale.setScalar(hs); this.hs = hs;
+    const hs = r_.hs; g.scale.setScalar(hs); this.hs = hs;
   }
 
   #pose(p) {
@@ -138,7 +87,7 @@ export class Athlete {
   }
 
   update(p, side, ball, dt) {
-    const S = this.s, g = this.root, t = this.#pose(p), snap = dt > .2;
+    const S = this.s, g = this.root, r = this.rig, bn = r.bones, t = this.#pose(p), snap = dt > .2;
     const kf = snap ? 1 : 1 - Math.exp(-dt * (p.s && p.s.u < .4 ? 48 : 13)), ks = snap ? 1 : 1 - Math.exp(-dt * 11);
     S.R.lerp(this.a.set(...t.R), kf); S.D.lerp(this.a.set(...t.D), kf); S.L.lerp(this.a.set(...t.L), kf);
     S.w += (t.w - S.w) * kf; S.c += (t.c - S.c) * ks; S.l += (t.l - S.l) * ks; S.h += ((t.h || 0) - S.h) * kf; S.two += ((t.two || 0) - S.two) * ks;
@@ -157,12 +106,11 @@ export class Athlete {
     if (Math.abs(ds) < .6) S.cyc += clamp(ds / this.hs / stride, -3.1 * dt, 3.1 * dt) * 2 * Math.PI;
     const cyc = S.cyc, hop = (p.split > 0 && p.split < .3 && v < 2 && !p.s) ? Math.sin(p.split / .3 * Math.PI) * .07 : 0;
     const breath = Math.sin(performance.now() / 420 + side) * .006;
-    const crouch = Math.max(S.c - S.h * .6, -.02) + S.run * .03, P = V(0, .93 - crouch + S.h + hop + Math.abs(Math.sin(cyc)) * .045 * S.run * (1 - lat * .6) + breath, 0);
+    const crouch = Math.max(S.c - S.h * .6, -.02) + S.run * .03, P = V(0, r.hipY - .03 - crouch + S.h + hop + Math.abs(Math.sin(cyc)) * .045 * S.run * (1 - lat * .6) + breath, 0);
     const swingW = Math.sin(cyc) * .16 * S.run, tw = S.w * .75 + swingW * .6 + (p.prep < .2 && !p.s ? S.hip * .55 : S.hip * .1);
     const lean = S.l + S.run * .1, spine = V(Math.sin(S.hip * .6) * S.run * .12 + dirx * S.run * .1, 1, -lean * .75 + dirz * S.run * .06).normalize();
-    const C = P.clone().addScaledVector(spine, .47);
     const rt = (a, o = V()) => o.set(Math.cos(a), 0, Math.sin(a)); // the body's right once twisted by a
-    const hr = rt(S.hip), sr = rt(tw);
+    const hr = rt(S.hip);
     // Legs
     const stance = .19 + S.c * .75 + (1 - S.run) * .03, amp = clamp(v / .7, 0, 1), st = stride / 4 * amp, base = mix(mix(stance, .085, S.run), Math.max(stance, stride / 4 + .07), lat * amp);
     for (let i = 0; i < 2; i++) {
@@ -170,33 +118,43 @@ export class Athlete {
       const lift = u < 1 ? Math.sin(u * Math.PI) * mix(.05 + .2 * S.run, .06, lat) * amp : 0, along = u < 1 ? -Math.cos(u * Math.PI) * st : st * (3 - 2 * u);
       const F = V(hr.x * s * base + dirx * along, .0 + lift + (S.h > .02 ? S.h * .8 : 0) + hop, hr.z * s * base + dirz * along + (i ? -.06 : .06) * (1 - S.run) * (1 + Math.abs(S.w) * 2.2));
       if (S.w > .4 && v < 1) F.z += i ? -.12 : .1; if (S.w < -.4 && v < 1) F.z += i ? .1 : -.14;
-      const H = P.clone().addScaledVector(hr, s * .095 * this.k); H.y -= .02;
-      const A = V(F.x, F.y + .085, F.z), pole = V(Math.sin(S.hip) * 1 + s * .18, 0, -Math.cos(S.hip));
-      const kn = this.#ik(H, A, .45, .45, pole);
-      this.#set(this.thigh[i], H, kn, pole); this.#set(this.shin[i], kn, A, pole);
-      this.foot[i].position.copy(A).y -= .085; this.foot[i].rotation.set(lift > .02 ? -lift * 2.2 * (dirz < 0 ? 1 : .4) : 0, -S.hip * .85 - s * .22 * (1 - S.run), 0, 'YXZ');
+      const H = P.clone().addScaledVector(hr, s * r.hip);
+      const A = V(F.x, F.y + r.ank, F.z), pole = V(Math.sin(S.hip) * 1 + s * .18, 0, -Math.cos(S.hip));
+      const kn = this.#ik(H, A, r.th, r.shn, pole), ft = bn[B.ftR + i];
+      this.#set(B.thR + i, H, kn, pole); this.#set(B.shR + i, kn, A, pole);
+      ft.position.copy(A); this.foot[i].position.copy(A).y -= r.ank; ft.rotation.set(lift > .02 ? -lift * 2.2 * (dirz < 0 ? 1 : .4) : 0, -S.hip * .85 - s * .22 * (1 - S.run), 0, 'YXZ');
     }
-    this.#set(this.pelvis, P.clone().addScaledVector(spine, -.08), P.clone().addScaledVector(spine, .1), V(hr.z, 0, -hr.x));
-    const midT = rt(mix(S.hip, tw, .75));
-    this.#set(this.torso, P.clone().addScaledVector(spine, .05), C.clone().addScaledVector(spine, .06), V(midT.z, 0, -midT.x));
+    // Spine: each level leans and turns a little more than the one below
+    const lx = spine.x / spine.y, lz = spine.z / spine.y, lvl = (b, at, k, a) => { const o = bn[b]; o.position.copy(at); frame(o.quaternion, V(), V(lx * k, 1, lz * k), V(Math.sin(a), 0, -Math.cos(a))); return o; };
+    const on = (o, off) => off.clone().applyQuaternion(o.quaternion).add(o.position);
+    const pe = lvl(B.pelvis, P, .45, S.hip), be = lvl(B.belly, on(pe, r.toBelly), .95, mix(S.hip, tw, .4)), ch = lvl(B.chest, on(be, r.toChest), 1.25, tw), nk = on(ch, r.toNeck);
     // Arms
-    const free = S.run * clamp(1 - p.prep * 2, 0, 1) * (p.s ? 0 : 1);
+    const free = S.run * clamp(1 - p.prep * 2, 0, 1) * (p.s ? 0 : 1), D = S.D.clone().normalize();
     for (let i = 0; i < 2; i++) {
-      const s = i ? -1 : 1, Sh = C.clone().addScaledVector(sr, s * .185 * this.k); Sh.y -= .02;
-      const tgt = i === 0 ? S.R.clone() : S.L.clone();
+      const s = i ? -1 : 1, two = i ? clamp(S.two, 0, 1) * (1 - free) : 1, tgt = i === 0 ? S.R.clone() : S.L.clone();
       if (i === 0) { tgt.x += Math.sin(cyc) * dirx * .1 * free; tgt.z -= Math.sin(cyc) * .16 * free; tgt.x += .12 * free; }
-      else { tgt.lerp(S.R.clone().addScaledVector(this.a.copy(S.D).normalize(), .1), clamp(S.two, 0, 1) * (1 - free)); tgt.z += Math.sin(cyc) * .24 * free; tgt.x -= .14 * free; tgt.y -= .05 * free; }
-      const max = .545, d = tgt.clone().sub(Sh), L = d.length();
-      if (L > max) { if (i === 0) this.slip = L - max; tgt.copy(Sh).addScaledVector(d, max / L); }
-      const el = this.#ik(Sh, tgt, .29, .27, V(s * .55, -1, .35));
-      this.#set(this.upper[i], Sh, el); this.#set(this.fore[i], el, tgt); this.hand[i].position.copy(tgt);
+      else { tgt.lerp(S.R.clone().addScaledVector(D, .1), two); tgt.z += Math.sin(cyc) * .24 * free; tgt.x -= .14 * free; tgt.y -= .05 * free; }
+      // The shoulder follows the hand, up and forward
+      const Cl = on(ch, r.toClav[i]), Sh = on(ch, r.toSh[i]), cl = Cl.distanceTo(Sh), to = tgt.clone().sub(Sh);
+      Sh.y += clamp(to.y / .5, 0, 1) * .055; Sh.addScaledVector(to.setY(0), .05 * clamp((to.length() - .2) * 3, 0, 1)); Sh.sub(Cl).setLength(cl).add(Cl);
+      const pole = V(s * .55, -1, .35), g_ = i ? V(.35, .75, -.55).lerp(D, two).normalize() : D, q = this.q, W = tgt.clone();
+      let el; for (let n = 0; n < 3; n++) { // the wrist goes where the grip meets the handle
+        el = this.#ik(Sh, W, r.up, r.fo, pole); const f = W.clone().sub(el).normalize(), a = f.dot(g_), h = f.clone().addScaledVector(g_, -a), l = Math.max(h.length(), .05);
+        h.normalize().addScaledVector(g_, clamp(a / l, -.35, .9)); frame(q, V(), h, g_); const off = r.grip[i].clone().applyQuaternion(q); W.copy(tgt).sub(off);
+      }
+      const want = W.clone(); el = this.#ik(Sh, W, r.up, r.fo, pole); if (i === 0) { this.slip = want.distanceTo(W); tgt.add(W).sub(want); }
+      const po = el.clone().sub(Sh), ax = W.clone().sub(Sh).normalize(); po.addScaledVector(ax, -po.dot(ax)); if (po.lengthSq() < 1e-6) po.copy(pole);
+      this.#set(B.clavR + i, Cl, Sh, UP); this.#set(B.upR + i, Sh, el, po); this.#set(B.foR + i, el, W, po);
+      const fo = bn[B.foR + i], wr = bn[B.wrR + i], ha = bn[B.haR + i]; ha.position.copy(W); ha.quaternion.copy(q); wr.position.copy(el);
+      const hq = q.clone().multiply(r.twist[i]); wr.quaternion.copy(fo.quaternion).slerp(hq, .55); // the forearm turns with the hand, without bending
+      frame(wr.quaternion, el, W, V(0, 0, -1).applyQuaternion(wr.quaternion));
       if (i === 0) this.#racket(tgt, p);
     }
     // Head looks at the ball
-    const hd = this.head; hd.position.copy(C).addScaledVector(spine, .235);
+    const nb = bn[B.neck], hd = bn[B.head]; nb.position.copy(nk);
     if (ball) { const lx = (ball[0] - p.x) * side, lz = (ball[2] - p.z) * side, tg = this.a.set(lx, ball[1], lz); if (lz > -.3) tg.z = -.3 - Math.abs(lx) * .3; S.look.lerp(tg, snap ? 1 : 1 - Math.exp(-dt * 9)); }
-    const lk = S.look.clone().sub(hd.position); const yaw = clamp(Math.atan2(-lk.x, -lk.z), -1.25, 1.25), pit = clamp(Math.atan2(lk.y, Math.hypot(lk.x, lk.z)), -.5, .75);
-    hd.rotation.set(pit, yaw, 0, 'YXZ');
+    const lk = S.look.clone().sub(nk); lk.y -= r.toHead.y + r.eye; const yaw = clamp(Math.atan2(-lk.x, -lk.z), -1.25, 1.25), pit = clamp(Math.atan2(lk.y, Math.hypot(lk.x, lk.z)), -.5, .75);
+    hd.rotation.set(pit, yaw, 0, 'YXZ'); nb.quaternion.copy(ch.quaternion).slerp(hd.quaternion, .45); hd.position.copy(on(nb, r.toHead));
     if (this.tail) this.tail.rotation.set(Math.PI - .55 - S.run * .6 + Math.sin(cyc * 2) * .12 * S.run, 0, Math.sin(cyc) * .25 * S.run);
   }
   #racket(h, p) {
@@ -212,10 +170,6 @@ export class Athlete {
     const o = pole.clone().addScaledVector(d, -pole.dot(d)); if (o.lengthSq() < 1e-6) o.set(0, 0, -1); o.normalize();
     return a.clone().addScaledVector(d, c).addScaledVector(o, h);
   }
-  // Put a +Y mesh on the segment a→b, its -Z towards fwd.
-  #set(o, a, b, fwd = V(0, 0, -1)) {
-    const y = b.clone().sub(a).normalize(), z = fwd.clone().negate(); z.addScaledVector(y, -z.dot(y)); if (z.lengthSq() < 1e-6) z.set(1, 0, 0).addScaledVector(y, -y.x); z.normalize();
-    const x = V().crossVectors(y, z); o.position.copy(a); o.quaternion.setFromRotationMatrix(this.m4.makeBasis(x, y, z));
-  }
-  dispose() { this.root.traverse(o => o.geometry?.dispose()); this.mats.forEach(m => m.dispose()); }
+  #set(b, a, to, fwd) { const o = this.rig.bones[b]; o.position.copy(a); frame(o.quaternion, a, to, fwd); }
+  dispose() { this.rig.dispose(); this.racket.traverse(o => o.geometry?.dispose()); this.mats.forEach(m => m.dispose()); }
 }
