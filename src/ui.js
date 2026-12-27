@@ -36,7 +36,7 @@ export const stage = (k, i, more = '', hint = '') => `<div class="stage" data-wh
 // Playing with a friend at a distance
 export const EMO = ['👏', '😂', '😮', '💪'];
 export const emoBar = () => `<div class="emo">${EMO.map((e, i) => `<button data-em="${i}" aria-label="Envoyer ${e}">${e}</button>`).join('')}</div>`;
-export const friendCard = (f, i, k) => `<div class="friend"><button class="go" data-inv="${i}">${face(f.p)}<span>Jouer avec ${f.n}<small>${k.w + k.l ? `Vous ${k.w} – ${k.l} ${f.n}` : 'Sans code'}</small></span></button><button class="sec" data-duels="${i}">Duels</button></div>`;
+export const friendCard = (f, i, k) => `<div class="friend"><button class="go" data-inv="${i}">${face(f.p)}<span>Jouer avec ${f.n}<small>${k.cup ? k.cup : k.w + k.l ? `Vous ${k.w} – ${k.l} ${f.n}` : 'Sans code'}</small></span></button><button class="sec" data-duels="${i}">Duels</button></div>`;
 export const micBtn = () => `<button class="mic" data-go="nmic">${icon('mic')}<span></span></button>`;
 export const nameField = v => `<label class="name"><b>Votre prénom</b><input id="myname" maxlength="12" autocomplete="off" autocapitalize="words" spellcheck="false" placeholder="Prénom" value="${v}"></label>`;
 export const digits = c => `<div class="code">${[0, 1, 2, 3, 4, 5].map(i => `<i class="${c[i] ? '' : 'no'}">${c[i] || ''}</i>`).join('')}</div>`;
