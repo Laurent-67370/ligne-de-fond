@@ -416,7 +416,8 @@ function micShow() {
 setInterval(() => { if (!voice?.far) return; const t = voice.talking; document.querySelectorAll('.mic').forEach(b => b.classList.toggle('talk', t)); }, 150);
 // ---- a link touched in a message
 function follow(code) {
-  if (!/^\d{6}$/.test(code || '') || room && !room.host && room.code === code) return; if (room?.linked) return bubble('Déjà en partie avec', foeName());
+  if (!/^\d{6}$/.test(code || '')) return;
+  if (room?.code === code) { if (room.host && !room.linked) bubble('C’est votre partie : envoyez ce lien à votre ami', ''); return; } if (room?.linked) return bubble('Déjà en partie avec', foeName());
   if (guide.on) guide.stop(); if (mode === 'menu') { openRoom(code, true); typed = code; return duoScreen(); }
   ask = { i: code, link: true, n: '', p: cfg.me, at: 0, reply() { } }; showAsk();
 }
