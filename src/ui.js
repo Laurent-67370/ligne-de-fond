@@ -5,6 +5,7 @@ const I = {
   quick: 'M9 2.5a6.2 6.8 0 0 0-3.8 11.6c1.500 1.200 3.200 1.600 4.600 1.300l5.200 6.100 1.900-1.600-5.200-6.100c.6-1.200.8-2.900.2-4.800A6.200 6.800 0 0 0 9 2.500zm0 2a4.200 4.800 0 1 1 0 9.500 4.200 4.800 0 0 1 0-9.500zM19 4a2.500 2.500 0 1 0 0 5 2.500 2.500 0 0 0 0-5z',
   tour: 'M7 3h10v2h4v3a5 5 0 0 1-4.500 5A5 5 0 0 1 13 15.900V18h3.500v3h-9v-3H11v-2.100A5 5 0 0 1 7.500 13 5 5 0 0 1 3 8V5h4zm0 4H5v1a3 3 0 0 0 2 2.800zm10 0v3.800A3 3 0 0 0 19 8V7z',
   train: 'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 3a7 7 0 1 1 0 14 7 7 0 0 1 0-14zm0 3.500a3.500 3.500 0 1 0 0 7 3.500 3.500 0 0 0 0-7z',
+  mic: 'M12 2.500a3.500 3.500 0 0 1 3.500 3.500v5.500a3.500 3.500 0 0 1-7 0V6A3.500 3.500 0 0 1 12 2.500zM5 11h2a5 5 0 0 0 10 0h2a7 7 0 0 1-6 6.900V21h-2v-3.100A7 7 0 0 1 5 11z',
   duo: 'M8 4a3.500 3.500 0 1 1 0 7 3.500 3.500 0 0 1 0-7zm8 0a3.500 3.500 0 1 1 0 7 3.500 3.500 0 0 1 0-7zM1.500 20v-2.500C1.500 14.500 4.500 13 8 13c1.500 0 2.900.3 4 .8 1.100-.5 2.500-.8 4-.8 3.500 0 6.500 1.500 6.500 4.500V20H14v-2h6.500v-.5c0-1.500-2-2.500-4.500-2.500-.7 0-1.400.1-2 .2.3.7.5 1.400.5 2.300V20z',
   car: 'M12 1.800 14.900 8l6.700.8-5 4.600 1.400 6.700L12 16.800 6 20.100l1.400-6.700-5-4.600L9.100 8z',
   share: 'M17 2a3 3 0 1 1-2.300 4.900L9.500 9.900a3 3 0 0 1 0 4.200l5.200 3A3 3 0 1 1 14 19l-5.700-3.300a3 3 0 1 1 0-7.400L14 5a3 3 0 0 1 3-3z',
@@ -36,6 +37,7 @@ export const stage = (k, i, more = '', hint = '') => `<div class="stage" data-wh
 export const EMO = ['👏', '😂', '😮', '💪'];
 export const emoBar = () => `<div class="emo">${EMO.map((e, i) => `<button data-em="${i}" aria-label="Envoyer ${e}">${e}</button>`).join('')}</div>`;
 export const friendCard = (f, i, k) => `<div class="friend"><button class="go" data-inv="${i}">${face(f.p)}<span>Jouer avec ${f.n}<small>${k.w + k.l ? `Vous ${k.w} – ${k.l} ${f.n}` : 'Sans code'}</small></span></button><button class="sec" data-duels="${i}">Duels</button></div>`;
+export const micBtn = () => `<button class="mic" data-go="nmic">${icon('mic')}<span></span></button>`;
 export const nameField = v => `<label class="name"><b>Votre prénom</b><input id="myname" maxlength="12" autocomplete="off" autocapitalize="words" spellcheck="false" placeholder="Prénom" value="${v}"></label>`;
 export const digits = c => `<div class="code">${[0, 1, 2, 3, 4, 5].map(i => `<i class="${c[i] ? '' : 'no'}">${c[i] || ''}</i>`).join('')}</div>`;
 export const keypad = () => `<div class="kp">${[1, 2, 3, 4, 5, 6, 7, 8, 9, 0].map(n => `<button data-key="${n}">${n}</button>`).join('')}<button data-key="x" class="wd">Effacer</button></div>`;
