@@ -132,6 +132,7 @@ Calculs dans `src/camera.js`, contrôle avec `node tools/camera.mjs <dossier>`.
 
 - **Voix** (`src/voice.js`) : une seconde liaison directe entre les deux téléphones, pour le son seul, négociée par les messages de la partie. Le micro est coupé au départ, se ferme quand on le coupe ou quand le jeu quitte l'écran, et rien n'est enregistré. Android n'accorde au jeu que le micro (`MainActivity.kt`).
 - **Lien** (`docs/index.html`) : la page publiée par GitHub Pages (Settings, Pages, branche `main`, dossier `/docs`) ouvre `lignedefond://j/<code>`. Le code reste après le `#` : il n'est pas envoyé au site. Tant que la page n'est pas en ligne, le message explique le code à taper.
+- **Démo** (`src/film.js`, essai : `node tools/film.mjs <dossier>`) : l'ordinateur joue les deux camps et présente le jeu en sept scènes. Rien n'est compté dans les bilans.
 - **Lien d'installation** (`docs/installer.html`) : second lien du message d'invitation.
 - **Aperçu du lien** (`docs/invitation.jpg`) : l'image affichée par WhatsApp, prise dans le jeu avec `node tools/invite.mjs <dossier>`.
 - **Séries et avantage** : choisis par celui qui crée la partie ; `Score` (`src/rules.js`) reçoit l'avance de chacun. Une version antérieure à la 3.2 joue toujours, sans ces options.

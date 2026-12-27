@@ -12,6 +12,7 @@ export const VISIT = [
 // a: the answer, by device when it differs. show: where to touch. lesson, drill: something to try on the court.
 export const HELP = [
   ['start', 'Débuter', [
+    { id: 'film', q: 'Voir le jeu en action', a: ['La démo dure environ deux minutes : l’ordinateur joue et présente les coups, les caméras et les courts.', 'Un bouton permet de jouer ou d’essayer à tout moment.'], open: 'film', openT: 'Voir la démo' },
     { id: 'base', q: 'Comment me déplacer et frapper ?', a: { touch: ['Pouce gauche : glissez pour courir.', 'Pouce droit : maintenez Lifté quand la balle arrive. Le coup part au bon moment.', 'Pendant l’appui, le pouce gauche vise.'], pad: ['Stick gauche : courir.', 'Maintenez X quand la balle arrive. Le coup part au bon moment.', 'Pendant l’appui, le stick vise.'], keys: ['Flèches : courir.', 'Maintenez J quand la balle arrive. Le coup part au bon moment.', 'Pendant l’appui, les flèches visent.'] }, lesson: 0 },
     { id: 'score', q: 'Comment compte-t-on les points ?', a: ['15, 30, 40, puis le jeu. À 40 partout, il faut deux points d’avance.', 'Un set se gagne en 6 jeux avec deux d’avance, ou en 4 jeux au format court.', 'Tie-break : le premier à 7 points, avec deux d’avance.'], show: [...quick, row('fmt', 'Choisissez ici la longueur du match.')] },
     { id: 'level', q: 'L’adversaire est trop fort ou trop faible', a: ['Changez le niveau avant le match.', 'Vous pouvez aussi ralentir le jeu dans Réglages, Jeu, Vitesse.'], show: [...quick, row('lvl', 'Touchez le niveau qui vous convient.')] },
