@@ -193,3 +193,7 @@ h1,h2{text-transform:uppercase;letter-spacing:.005em}.rail{background:linear-gra
 #msg{box-sizing:border-box}
 @media (orientation:portrait) and (max-width:700px){h1{font-size:15.5vw!important}.tiles{gap:7px}.tiles button{font-size:16px;padding-inline:9px}#speed{left:auto;right:var(--pad);transform:none;top:calc(max(12px,env(safe-area-inset-top)) + 58px)}h2{flex-wrap:wrap}h2 .seg{flex-basis:100%;margin:4px 0 0}.pics{grid-template-columns:repeat(5,1fr)!important}.sw,.sw.nine{grid-template-columns:repeat(4,1fr)!important}.who .bars{display:none}.pane,.pane.open,.pane.wide{max-height:60%}.full h2{padding-right:0}}
 @media (orientation:landscape) and (max-width:540px){h1{font-size:12vw!important}.rail{width:58px!important}.rail button{font-size:10px;padding-inline:0}.pane,.pane.open,.pane.wide{flex:1;width:auto}#screen:not(:has(.lk)) .stage{display:none}.pics{grid-template-columns:repeat(5,1fr)!important}.sw,.sw.nine{grid-template-columns:repeat(4,1fr)!important}.keys{grid-template-columns:1fr 1fr!important}#screen:has(.lk) .stage{flex:none;width:112px}.lk .lab,.pane:has(.lk) .lab{flex-basis:52px}}
+
+/* Sixteen players: small portraits in even rows */
+.pics.cast{grid-template-columns:repeat(9,1fr)}.pics.cast button{max-height:52px;border-width:2px}.pics.cast:not(:has(button:nth-child(17))){grid-template-columns:repeat(8,1fr)}
+@media (max-width:759px){.pics.cast,.pics.cast:not(:has(button:nth-child(17))){grid-template-columns:repeat(6,1fr)}}

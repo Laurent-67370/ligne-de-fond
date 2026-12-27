@@ -1,5 +1,5 @@
 // Pieces of the menus, as HTML strings. main.js decides what they show and do.
-import { PLAYERS, COURTS, STYLES, ME, who } from './data.js';
+import { NUMS, RING, COURTS, STYLES, ME, who } from './data.js';
 const I = {
   home: 'M12 3 2.5 11h2.8v9h5v-6h3.4v6h5v-9h2.8z',
   quick: 'M9 2.5a6.2 6.8 0 0 0-3.8 11.6c1.500 1.200 3.200 1.600 4.600 1.300l5.200 6.100 1.900-1.600-5.200-6.100c.6-1.200.8-2.900.2-4.800A6.200 6.800 0 0 0 9 2.500zm0 2a4.200 4.800 0 1 1 0 9.500 4.200 4.800 0 0 1 0-9.500zM19 4a2.500 2.500 0 1 0 0 5 2.500 2.500 0 0 0 0-5z',
@@ -21,12 +21,12 @@ export const PLAYS = [['quick', 'Match'], ['car', 'Carrière'], ['tour', 'Tourno
 export const tabOf = k => PLAYS.some(p => p[0] === k) ? 'play' : k === 'look' ? 'prof' : k;
 export const hub = (a, cur) => `<div class="seg hub">${a.map(([k, t]) => `<button data-go="${k}" aria-pressed="${k === cur}">${t}</button>`).join('')}</div>`;
 export const rail = cur => `<nav class="rail" aria-label="Menu principal">${TABS.map(([k, t]) => `<button data-go="${k}"${k === tabOf(cur) ? ' aria-current="page"' : ''}>${icon(k === 'play' ? 'quick' : k)}<span>${t}</span></button>`).join('')}</nav>`;
-export const face = i => `<img${i >= ME ? ` data-own="${i}"` : ''} src="${who(i).pic || `assets/ui/p-${who(i).id}.webp`}" alt="" draggable="false">`;
+export const face = i => `<img${i === ME || i === ME + 1 ? ` data-own="${i}"` : ''} src="${who(i).pic || `assets/ui/p-${who(i).id}.webp`}" alt="" draggable="false">`;
 export const courtPic = i => `<img src="assets/ui/c-${COURTS[i].id}.webp" alt="" draggable="false">`;
 export const list = a => `<div class="list">${a.map(([k, t]) => `<button data-go="${k}"><span>${t}</span></button>`).join('')}</div>`;
 const line = (n, v, body, hint = '') => `<div class="line"><div class="lab"><b>${n}</b>${v ? `<small>${v}</small>` : ''}</div>${body}${hint ? `<small class="tip">${hint}</small>` : ''}</div>`, first = p => p.name.split(' ')[0];
 const opt = (k, i, on, body, label, off) => `<button data-set="${k}:${i}" aria-pressed="${on}"${label ? ` aria-label="${label}"` : ''}${off ? ' disabled' : ''}>${body}</button>`;
-export const pickPlayer = (k, n, v, off = -1) => line(n, first(who(v)), `<div class="pics${k === 'me' ? ' nine' : ''}">${[...PLAYERS, ...(k === 'me' ? [who(ME)] : [])].map((p, i) => opt(k, i, i === v, face(i), i === ME ? 'Mon joueur' : p.name, i === off)).join('')}</div>`);
+export const pickPlayer = (k, n, v, off = -1) => line(n, first(who(v)), `<div class="pics cast">${(k === 'me' ? RING : NUMS).map(i => opt(k, i, i === v, face(i), i === ME ? 'Mon joueur' : who(i).name, i === off)).join('')}</div>`);
 export const pickCourt = v => line('Court', COURTS[v].short, `<div class="pics wide">${COURTS.map((c, i) => opt('court', i, i === v, courtPic(i), c.name)).join('')}</div>`);
 export const seg = (k, n, names, v, hint = '') => line(n, '', `<div class="seg">${names.map((t, i) => opt(k, i, i === v, t)).join('')}</div>`, hint);
 export const bars = p => `<div class="bars">${[['Vitesse', p.spd], ['Puissance', p.pow], ['Précision', p.prec], ['Service', p.srv], ['Toucher', p.tch]].map(([n, v]) => `<span>${n}</span><i style="--v:${v * 100}%"></i>`).join('')}</div>`;
@@ -59,6 +59,8 @@ const fl = (...r) => r.map(([c, x, y, w, h]) => `<path fill="${c}" d="M${x} ${y}
   GBR: fl(['#20386f', 0, 0, 30, 20]) + '<path stroke="#fff" stroke-width="4" d="M0 0 30 20M30 0 0 20"/><path stroke="#c52a3a" stroke-width="1.4" d="M0 0 30 20M30 0 0 20"/><path stroke="#fff" stroke-width="6.600" d="M15 0v20M0 10h30"/><path stroke="#c52a3a" stroke-width="4" d="M15 0v20M0 10h30"/>',
   FRA: fl(['#24408e', 0, 0, 10, 20], ['#fff', 10, 0, 10, 20], ['#e1343f', 20, 0, 10, 20]), ITA: fl(['#1b8a4c', 0, 0, 10, 20], ['#fff', 10, 0, 10, 20], ['#d3353f', 20, 0, 10, 20]), NGR: fl(['#12804a', 0, 0, 30, 20], ['#fff', 10, 0, 10, 20]),
   AUT: fl(['#d7313c', 0, 0, 30, 20], ['#fff', 0, 6.7, 30, 6.6]), POL: fl(['#fff', 0, 0, 30, 10], ['#d9304a', 0, 10, 30, 10]), NOR: fl(['#ba2c3b', 0, 0, 30, 20], ['#fff', 8, 0, 6, 20], ['#fff', 0, 7, 30, 6], ['#1f2f63', 9.5, 0, 3, 20], ['#1f2f63', 0, 8.5, 30, 3]),
+  USA: fl(...Array.from({ length: 7 }, (_, i) => ['#b8293d', 0, i * 3.08, 30, 1.54]), ['#2c3a6b', 0, 0, 13, 10.8]).replace(/^/, fl(['#fff', 0, 0, 30, 20])) + [2.5, 6.5, 10.5].flatMap(x => [2.8, 7.6].map(y => star(x, y, 1.5, '#fff'))).join(''), IRL: v3('#1f8f57', '#fff', '#f0893a'), IND: h3('#f29a3a', '#fff', '#1d8a4a') + '<circle cx="15" cy="10" r="2.4" fill="none" stroke="#23337f" stroke-width=".9"/>',
+  KOR: fl(['#fff', 0, 0, 30, 20]) + '<path fill="#c5303f" d="M10.200 10a4.800 4.800 0 0 1 9.600 0z"/><path fill="#23467f" d="M10.200 10a4.800 4.800 0 0 0 9.600 0z"/><path stroke="#222" stroke-width="1.600" d="M4 6.500 7 3M23 3l3 3.500M4 13.500 7 17M23 17l3-3.500"/>',
   JPN: fl(['#fff', 0, 0, 30, 20]) + '<circle cx="15" cy="10" r="6" fill="#c0263a"/>', BRA: fl(['#139a48', 0, 0, 30, 20]) + '<path fill="#fbd734" d="M15 2.4 27 10 15 17.6 3 10z"/><circle cx="15" cy="10" r="4.4" fill="#24397f"/>' };
 /** The flag of a player, or the colour of the shirt when the player has no country. */
 export const flag = d => `<svg class="flag${FLAGS[d.c] ? '' : ' plain'}" viewBox="0 0 30 20" aria-hidden="true">${FLAGS[d.c] || fl([d.look?.top || d.top || '#a9b8a8', 0, 0, 30, 20])}</svg>`;

@@ -14,13 +14,13 @@ export const CATS = [
 export const SKILLS = [['spd', 'Vitesse'], ['pow', 'Puissance'], ['prec', 'Précision'], ['srv', 'Service'], ['tch', 'Toucher']], START = .58, TOP = .98, GAIN = .02;
 export const roundName = left => ({ 16: 'Huitième de finale', 8: 'Quart de finale', 4: 'Demi-finale', 2: 'Finale' })[left];
 
-// 31 rivals: the eight known players at the top, then others on the same bodies in their own colours
-const EXTRA = ['Nils Aldane ISL', 'Marek Dvorn CZE', 'Selma Okafor GBR', 'Bastien Lorvel FRA', 'Yuna Harada JPN', 'Tomás Rueda ESP', 'Ingrid Solvang DEN', 'Pavel Strand SVK', 'Noor Van Hael NED', 'Diego Montero ARG', 'Elina Kaurin FIN', 'Jonas Weidler GER', 'Amara Diallo SEN', 'Luca Serrani SUI', 'Mina Corvel BEL', 'Viktor Hasek HUN', 'Clara Jouanet FRA', 'Rui Almada POR', 'Freya Lindqvist SWE', 'Omar Benhadi MAR', 'Thea Winslow CAN', 'Ilan Mirov BUL', 'Zoé Marchal LUX'];
-const FEM = new Set(['Selma', 'Yuna', 'Ingrid', 'Noor', 'Elina', 'Amara', 'Mina', 'Clara', 'Freya', 'Thea', 'Zoé']), DARK = { Selma: 5, Amara: 5, Yuna: 0, Omar: 6, Diego: 6, Rui: 2, Luca: 2, 'Tomás': 2 }, KNOWN = [7, 5, 0, 2, 4, 1, 3, 6];
+// 31 rivals: the sixteen known players at the top, then others on the same bodies in their own colours
+const EXTRA = ['Noor Van Hael NED', 'Diego Montero ARG', 'Elina Kaurin FIN', 'Jonas Weidler GER', 'Amara Diallo SEN', 'Luca Serrani SUI', 'Mina Corvel BEL', 'Viktor Hasek HUN', 'Clara Jouanet FRA', 'Rui Almada POR', 'Freya Lindqvist SWE', 'Omar Benhadi MAR', 'Thea Winslow CAN', 'Ilan Mirov BUL', 'Zoé Marchal LUX'];
+const FEM = new Set(['Selma', 'Yuna', 'Ingrid', 'Noor', 'Elina', 'Amara', 'Mina', 'Clara', 'Freya', 'Thea', 'Zoé']), DARK = { Selma: 5, Amara: 5, Yuna: 0, Omar: 6, Diego: 6, Rui: 2, Luca: 2, 'Tomás': 2 }, KNOWN = [7, 5, 0, 2, 4, 1, 3, 6, 9, 11, 15, 10, 13, 12, 8, 14];
 export const strength0 = i => i < 8 ? 2.95 - i * .13 : 1.9 - (i - 8) * .083;
 const cache = [];
 export function rival(i) {
-  if (i < 8) return PLAYERS[KNOWN[i]]; if (cache[i]) return cache[i]; const w = EXTRA[i - 8].split(' '), c = w.pop(), n = w[0], f = DARK[n] ?? (FEM.has(n) ? [0, 3][i % 2] : [1, 2, 7][i % 3]), h = (a, m) => (i * a + 3) % m;
+  if (i < 16) return PLAYERS[KNOWN[i]]; if (cache[i]) return cache[i]; const w = EXTRA[i - 16].split(' '), c = w.pop(), n = w[0], f = DARK[n] ?? (FEM.has(n) ? [0, 3][i % 2] : [1, 2, 7][i % 3]), h = (a, m) => (i * a + 3) % m;
   const top = h(5, COLORS.length), bot = [0, 1, 2, 0][i % 4], acc = h(7, COLORS.length), k = .74 + strength0(i) * .12, b = PLAYERS[f], hair = f === 5 || f === 6 ? 0 : h(3, 7);
   const d = dressed({ f, h: hair, t: top, b: bot === top ? (bot + 1) % 3 : bot, a: acc === top ? (acc + 1) % COLORS.length : acc, r: h(11, COLORS.length), one: i % 5 === 0 ? 1 : 0 }, w.join(' '), Object.fromEntries(SKILLS.map(([s]) => [s, Math.min(.95, b[s] * k)])), c);
   d.style = ['complet', 'lifteur', 'attaquant', 'contreur', 'serveur', 'volleyeur'][i % 6]; return cache[i] = d;

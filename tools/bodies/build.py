@@ -22,6 +22,14 @@ LOOK = {
  'adaeze':  A(race=(0, 1, 0), mus=.80, wei=.42, hgt=.60, iris=(.7, .6, .5), beard=0, hair=.007, brow=.9, face={'head/head-oval': .5, 'cheek/*-cheek-bones-incr': .5, 'chin/chin-triangle': .25}),
  'lucio':   A(race=(.5, .5, 0), mus=.74, wei=.40, hgt=.52, iris=(1.2, 1.0, .7), beard=.5, hair=.017, brow=1, face={'head/head-diamond': .35, 'chin/chin-prominent-incr': .3, 'nose/nose-width1-decr': .3}),
  'milosz':  A(race=(1, 0, 0), mus=.84, wei=.46, hgt=.68, iris=(.7, 1.5, 1.5), beard=.4, hair=.015, brow=.9, face={'head/head-rectangular': .5, 'nose/nose-point-up': .2, 'chin/chin-width-incr': .25, 'cheek/*-cheek-bones-incr': .35, 'forehead/forehead-temple-decr': .3}),
+ 'camila':  A(race=(.8, .1, .1), mus=.74, wei=.42, hgt=.48, iris=(1.1, .9, .6), beard=0, hair=.009, brow=.95, face={'head/head-round': .45, 'nose/nose-point-width-incr': .3, 'mouth/mouth-lowerlip-volume-incr': .5, 'cheek/*-cheek-volume-incr': .4, 'chin/chin-height-decr': .3}),
+ 'desmond': A(race=(.08, .92, 0), mus=.92, wei=.52, hgt=.82, iris=(.7, .6, .5), beard=.45, hair=.005, brow=.9, face={'head/head-square': .35, 'head/head-scale-vert-incr': .3, 'chin/chin-width-incr': .4, 'nose/nose-width2-incr': .2, 'chin/chin-prominent-incr': .3}),
+ 'haneul':  A(race=(0, 0, 1), mus=.66, wei=.34, hgt=.44, iris=(.7, .6, .5), beard=0, hair=.009, brow=.65, face={'head/head-invertedtriangular': .4, 'chin/chin-triangle': .4, 'nose/nose-scale-horiz-decr': .3, 'cheek/*-cheek-bones-incr': .25}),
+ 'iker':    A(race=(.92, .08, 0), mus=.82, wei=.44, hgt=.56, iris=(1.2, 1.4, .7), beard=.22, hair=.036, brow=1, face={'head/head-triangular': .3, 'nose/nose-curve-convex': .5, 'nose/nose-scale-vert-incr': .25, 'cheek/*-cheek-bones-incr': .4, 'chin/chin-width-incr': .3}),
+ 'maeve':   A(race=(1, 0, 0), mus=.78, wei=.46, hgt=.66, iris=(.6, 1.7, 1.2), beard=0, hair=.010, brow=.6, face={'head/head-rectangular': .3, 'nose/nose-point-up': .3, 'nose/nose-scale-horiz-decr': .2, 'mouth/mouth-scale-horiz-incr': .35, 'cheek/*-cheek-bones-incr': .3}),
+ 'arjun':   A(race=(.7, .25, .05), mus=.70, wei=.40, hgt=.54, iris=(.8, .65, .5), beard=.85, hair=.030, brow=1, face={'head/head-oval': .5, 'nose/nose-hump-incr': .25, 'nose/nose-point-width-incr': .3, 'eyes/*-eye-scale-incr': .3, 'mouth/mouth-lowerlip-volume-incr': .3}),
+ 'zineb':   A(race=(.75, .25, 0), mus=.72, wei=.36, hgt=.50, iris=(1.4, 1.1, .6), beard=0, hair=.009, brow=1, face={'head/head-diamond': .4, 'nose/nose-hump-incr': .2, 'eyes/*-eye-scale-incr': .35, 'cheek/*-cheek-bones-incr': .5, 'chin/chin-triangle': .2}),
+ 'radek':   A(race=(1, 0, 0), mus=.90, wei=.54, hgt=.70, iris=(.6, 1.4, 2.6), beard=.15, hair=.022, brow=.75, face={'head/head-square': .6, 'chin/chin-cleft-incr': .5, 'nose/nose-width1-incr': .4, 'forehead/forehead-scale-vert-incr': .25, 'chin/chin-width-incr': .5}),
 }
 # Spectators: ordinary builds, all ages
 if CROWD:
