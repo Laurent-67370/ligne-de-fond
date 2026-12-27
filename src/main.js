@@ -4,7 +4,7 @@ import { Ball, Blur, NET, hitNet } from './touch.js';
 import * as cm from './camera.js';
 import { DT, R, predict } from './physics.js';
 import { FORMATS } from './rules.js';
-import { PLAYERS, COURTS, LEVELS, COLORS, COLOR_NAMES, HAIRS, HAIR_NAMES, SKINS, SKIN_NAMES, CUTS, BEARDS, GEAR, GLASSES, SIZES, BUILDS, INITIALS, CHEERS, PREPS, FINISHES, SERVES, PATTERNS, KIT, KIT_MAX, EVEN, ME, YOU, who, dress, validKit } from './data.js';
+import { PLAYERS, COURTS, LEVELS, COLORS, COLOR_NAMES, HAIRS, HAIR_NAMES, SKINS, SKIN_NAMES, CUTS, BEARDS, GEAR, GLASSES, SIZES, BUILDS, INITIALS, CHEERS, PREPS, FINISHES, SERVES, PATTERNS, KIT, KIT_MAX, EVEN, ME, YOU, who, dress, validKit, rowOf, num, NUMS, RING, turn } from './data.js';
 import * as car from './career.js';
 import { DRILLS, score as drillScore, starsFor, pace } from './drills.js';
 import { LESSONS } from './lessons.js';
@@ -12,9 +12,10 @@ import { Match } from './match.js';
 import { Duel } from './duel.js';
 import { Room, Bell } from './net.js';
 import { Athlete } from './athlete.js';
-import { preload, loadExtra, ready, detail } from './body.js';
+import { preload, loadExtra, ready, here, detail } from './body.js';
 import { shirtPic } from './custom.js';
-await preload(PLAYERS.map(p => p.id));
+// First those who are about to be seen; the others arrive while the menu is already there.
+{ let c = {}; try { c = JSON.parse(localStorage.getItem('ldf.cfg')) || {}; } catch { } await preload([...new Set(['inara', 'teo', who(c.me ?? 0)?.id, who(c.op ?? 2)?.id, PLAYERS[c.kit?.f]?.id])].filter(Boolean)); }
 import { buildVenue, loadCrowd } from './venue.js';
 await Promise.all([500, 600, 700].map(w => document.fonts.load(`${w} 40px "Barlow Condensed"`, 'Éa'))).catch(() => { });
 import { Alive, loadKids } from './alive.js';
@@ -31,7 +32,7 @@ const nat = window.LigneNative, buzz = ms => { if (cfg.vib) nat ? nat.vibrate(ms
 const load = (k, d) => { try { return { ...d, ...JSON.parse(localStorage.getItem(k) || '{}') }; } catch { return { ...d }; } };
 const save = () => localStorage.setItem('ldf.cfg', JSON.stringify(cfg));
 const cfg = load('ldf.cfg', { q: 1, speed: 1, timing: 0, assist: 1, cam: 0, mark: 1, vib: 1, autoCC: 1, fx: 2, crowd: 2, me: 0, op: 2, court: 0, fmt: 1, lvl: 0, name: '', kit: null, voice: 1, intro: 1, cdif: 0, pk: 'quick', learnt: 0, pad: null, sky: 0, tv: 1, mus: 1, tips: 1, aide: 0 });
-cfg.kit = validKit(cfg.kit); if (cfg.me === ME && !cfg.kit || cfg.me > ME) cfg.me = 0;
+cfg.kit = validKit(cfg.kit); if (cfg.me === ME && !cfg.kit || !RING.includes(cfg.me)) cfg.me = 0;
 const VOL = [0, .45, .9], SPEEDS = [.78, .9, 1];
 const applyVol = () => { snd.vol.fx = VOL[cfg.fx]; snd.vol.crowd = VOL[cfg.crowd]; snd.vol.music = VOL[cfg.mus]; if (venue) snd.venue(venue.indoor ? .5 : venue.people > 2000 ? .35 : .12, venue.people); };
 
@@ -54,7 +55,7 @@ const SKY = ['Habituel', 'Matin', 'Soir', 'Nuit', 'Couvert', 'Varié']; let dice
 
 function setVenue(id) { const k = id + cfg.q + (COURTS.find(c => c.id === id).decor === 'hall' ? '' : skyNow()); if (k === venueKey) return; venue?.scene.remove(props); men.forEach(m => m.root.removeFromParent()); venue?.dispose(); venue = buildVenue(gl, id, cfg.q, skyNow()); venueKey = k; venue.scene.add(props); life.ground(venue.court.surf, venue.glow); life.kids.u.uL.value.set(venue.light); men.forEach(m => venue.scene.add(m.root)); applyVol(); }
 const gone = []; // players that have left are freed after the next picture: the new ones then reuse their shaders
-function setMen(a, b) { const k = [a, b].map(d => d.id + JSON.stringify(d.kit || 0) + (d.kit?.i ? d.name : '') + (d.kit ? ready(d.id) : '')).join(); if (k === menKey) return; men.forEach(m => { m.root.removeFromParent(); gone.push(m); }); men = [new Athlete(a), new Athlete(b)]; men.forEach(m => venue.scene.add(m.root)); menKey = k; }
+function setMen(a, b) { const k = [a, b].map(d => d.id + JSON.stringify(d.kit || 0) + (d.kit?.i ? d.name : '') + (d.kit ? ready(d.id) : '') + here(d.id)).join(); if (k === menKey) return; men.forEach(m => { m.root.removeFromParent(); gone.push(m); }); men = [new Athlete(a), new Athlete(b)]; men.forEach(m => venue.scene.add(m.root)); menKey = k; }
 
 let netAt = 0, lastB = [0, 9, 0, 0]; // where the ball was, and whether it was falling: in a replay this finds the bounces again
 function drawSnap(s, dt) {
@@ -119,7 +120,7 @@ function startMatch(o) {
 const human = () => M && !M.demo;
 function play(practice = false, o = {}) {
   if (room && !o.duel) leaveRoom(); inCar = !!o.car; drill = o.drill || null; lesson = o.lesson || null; const intro = o.intro && cfg.intro; if (!drill) hideTarget(); if (!lesson) document.body.dataset.hint = '';
-  let op = who(cfg.op); if (cfg.op === cfg.me) op = who((cfg.op + 1) % 8); screen(''); mode = 'play'; $('#hud').hidden = false;
+  let op = who(cfg.op); if (cfg.op === cfg.me) op = who(turn(cfg.op, 1)); screen(''); mode = 'play'; $('#hud').hidden = false;
   startMatch({ players: [who(cfg.me), op], human: [true, false], level: LEVELS[cfg.lvl], court: COURTS[cfg.court], format: FORMATS[Object.keys(FORMATS)[cfg.fmt]], practice, ...o });
   mentor = new Coach(); hideTip();
   if (drill) { newTarget(); say(drill.D.name, drill.D.desc, 2800); } else if (practice && !lesson) say('Entraînement', 'La machine envoie une balle dès que la précédente est finie');
@@ -276,7 +277,7 @@ function screen(html, onBack = null, cls = '') {
 // Every menu keeps the bar of tabs at hand; Back always leads home.
 const tabbed = (k, pane, right = '', cls = '') => { if (k !== 'duo') nready = false; lookOn = false; tab = k; if (tabOf(k) === 'play' && cfg.pk !== k) { cfg.pk = k; save(); } mode = 'menu'; $('#hud').hidden = true; $('#replay').hidden = true; screen(`${rail(k)}<div class="pane ${cls}">${pane}</div>${right}`, k === 'home' ? () => nat?.quit?.() : home, k); };
 let lookOn = false;
-const rivals = () => { cfg.op %= 8; if (cfg.op === cfg.me) cfg.op = (cfg.op + 1) % 8; };
+const rivals = () => { if (!NUMS.includes(cfg.op)) cfg.op = 0; if (cfg.op === cfg.me) cfg.op = turn(cfg.op, 1); };
 const plural = (n, w) => `${n} ${w}${n > 1 ? 's' : ''}`;
 function home() {
   tour = null; menuCam = 21; rivals(); showcase(); const t = loadTour(), C = loadCar(), R = recOf(), n = R.w + R.l, fresh = !n && !cfg.learnt;
@@ -311,7 +312,7 @@ function tickShow(s, dt) {
   const t = u + .98, L = u >= 0 ? [D.x - u * 3, D.y + u * (sv ? -1 : 3.4) - 4.9 * u * u, D.z - u * 26] : sv ? [mix(-.25, D.x, t / .98), 1.15 + 6.4 * t - 4.9 * t * t, mix(-.45, D.z, t / .98)] : [D.x + u * .6, Math.max(.05, D.y - u * 1.1 + 4.9 * u * u * (u < -.35 ? -.2 : -.45)), D.z + u * 11];
   if (!sv || t > 0) { s.b = [q.x + g * L[0], Math.max(.05, L[1]), q.z + g * L[2]]; ballM.visible = u < .55; trail.visible = u > 0 && u < .5; }
 }
-const STEP = { me: 9, op: 8, court: 5, fmt: 4, lvl: 4, sky: 6 };
+const STEP = { me: 1, op: 1, court: 5, fmt: 4, lvl: 4, sky: 6 };
 const OPT = { tips: ['Conseils en match', ['Non', 'Oui']], speed: ['Vitesse', ['Lente', 'Normale', 'Réelle']], timing: ['Frappe', ['Simple', 'Au timing'], ['Maintenez, le coup part au bon moment', 'Relâchez quand la balle arrive']], assist: ['Placement', ['Manuel', 'Assisté'], ['Vous courez vers la balle', 'Le joueur court si le stick est au repos']], mark: ['Repère de rebond', ['Non', 'Oui']], autoCC: ['Close Call auto', ['Non', 'Oui']], q: ['Graphismes', ['Fluide', 'Équilibré', 'Élevé']], cam: ['Caméra', ['Près', 'Dos', 'Ras', 'Épaule', 'Haut', 'TV']], fx: ['Effets', ['Coupés', 'Bas', 'Forts']], crowd: ['Public', ['Coupé', 'Bas', 'Fort']], vib: ['Vibrations', ['Non', 'Oui']], voice: ['Voix de l’arbitre', ['Non', 'Oui']], intro: ['Entrée des joueurs', ['Non', 'Oui']], sky: ['Moment', SKY, ['La lumière propre à chaque court', '', '', '', '', 'Change à chaque match']], tv: ['Ralentis et statistiques', ['Non', 'Oui']], mus: ['Musique des menus', ['Coupée', 'Basse', 'Forte']] };
 const optRow = k => { if (k === '+cam') return `<div class="line tune"><button class="mini" data-go="camset">${icon('opts')}Régler cette vue</button></div>`; const [n, v, h] = OPT[k]; const r = seg(k, n, v, cfg[k], h?.[cfg[k]]); return k === 'sky' ? r.replace('class="', 'class="whole ') : ['tv', 'intro', 'mark', 'tips'].includes(k) ? r.replace('class="', 'class="half ') : r; };
 // Settings by subject, so that none of them needs scrolling
@@ -336,14 +337,14 @@ function options() {
   if (mode === 'pause') screen(`<div class="full"><h2><button class="bk" data-go="back" aria-label="Retour à la pause">${icon('left')}</button>Réglages${optTabs()}</h2>${optBody()}</div>`, () => { mode = 'play'; pause(); }, 'pause-opts');
   else tabbed('opts', `<h2>Réglages${optTabs()}</h2>${optBody()}`, '', 'wide');
 }
-function set(k, v) {
+function set(k, v, way) {
   if (k === 'lp' || k === 'lk') { if (k === 'lk') { lpage = v; const e = $('#screen .pane'); if (e) e.scrollTop = 0; } else part = v; lockT = ''; snd.ui(false); return look(); }
   if (k.startsWith('k_')) { const n = k.slice(2); cfg.kit[n] = v; lockT = ''; if (n === 'm' && v && cfg.kit.n === cfg.kit.t) cfg.kit.n = cfg.kit.t ? 0 : 3; save(); snd.ui(false); look(); if (GEST[n]) showStroke(false, GEST[n]); if (n === 'e') { demoS = null; cheerS = 2.2; } return; } if (lookOn) return;
   if (k === 'pl') { padOf().l = v; save(); applyPad(); snd.ui(false); return padScreen(); }
   if (k === 'cdif' || k === 'cfmt') { snd.ui(false); const C = loadCar(); if (C) { C[k.slice(1)] = v; saveCar(C); } cfg[k === 'cdif' ? 'cdif' : 'fmt'] = v; save(); return carScreen(); }
   if (k === 'me' && v === ME) wear();
-  if (cfg[k] === v && !STEP[k]) return; const d = v > cfg[k] ? 1 : -1; cfg[k] = v; if (tab === 'quick' && k === 'me' && cfg.op === cfg.me) cfg.op = (cfg.op + 1) % 8; if (k === 'op' && cfg.op === cfg.me) cfg.op = (cfg.op + d + 8) % 8; save(); snd.ui(false);
-  if (tab === 'duo' && mode === 'menu') { nready = false; if (k === 'me' && foe && cfg.me === foe.p) cfg.me = (cfg.me + d + 9) % 9; if (cfg.me === ME) wear(); save(); roomSend(); return duoScreen(); }
+  if (cfg[k] === v && !STEP[k]) return; const d = way || (v > cfg[k] ? 1 : -1); cfg[k] = v; if (tab === 'quick' && k === 'me' && cfg.op === cfg.me) cfg.op = turn(cfg.op, 1); if (k === 'op' && cfg.op === cfg.me) cfg.op = turn(cfg.op, d); save(); snd.ui(false);
+  if (tab === 'duo' && mode === 'menu') { nready = false; if (k === 'me' && foe && cfg.me === foe.p) cfg.me = turn(cfg.me, d, RING); if (cfg.me === ME) wear(); save(); roomSend(); return duoScreen(); }
   if (k === 'sky' && venue) { if (v === 5) dice = Math.random() * 5 | 0; setVenue(venue.court.id); if (tab !== 'quick' || mode === 'pause') return options(); }
   if (STEP[k]) { if (k === 'op') menuCam = 22; if (k === 'me') menuCam = 21; tab === 'home' ? home() : tab === 'prof' ? profile() : setup(); return; }
   applyVol(); if (k === 'q') { fluid.top = 1; fluid.half = false; fluid.set(1); if (venue) setVenue(venue.court.id); } if (M && !M.demo) { M.o.assist = !!cfg.assist; M.o.timing = !!cfg.timing; } options();
@@ -389,11 +390,11 @@ for (const n of ['pointerup', 'pointercancel']) document.addEventListener(n, e =
 document.addEventListener('wheel', e => { const k = Math.exp(clamp(e.deltaY, -120, 120) * .0012); if (camOn && !e.target.closest('#screen')) setTune('z', cm.tuneOf(cfg.cams, cfg.cam).z / k); else if (mode === 'replay' && !ccView && rp && !rp.auto) { goFree(); cm.dolly(fr, k); } }, { passive: true });
 // A long press on the camera button opens its settings.
 { const b = $('[data-act=cam]'); let t = 0; b.addEventListener('pointerdown', () => { clearTimeout(t); t = setTimeout(() => { t = 0; buzz(20); camOpen(); }, 480); }); for (const n of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(n, () => clearTimeout(t)); }
-const change = (k, d) => { if (tab === 'car') return; const n = STEP[k]; set(k, (cfg[k] + d + n) % n); };
+const change = (k, d) => { if (tab === 'car') return; const n = STEP[k]; set(k, n === 1 ? turn(cfg[k], d, k === 'me' ? RING : NUMS) : (cfg[k] + d + n) % n, d); };
 // ================================================================= a friend at a distance
 // Both phones keep sending the same small description of the room; the one that opened it starts the match.
 const PROTO = 2, APK = 'https://github.com/Laurent-67370/ligne-de-fond/releases/download/apk/ligne-de-fond.apk';
-const clean = v => String(v ?? '').replace(/[^\p{L}\p{N} .'’-]/gu, '').trim().slice(0, 12), myName = () => clean(cfg.name) || 'Joueur', foeName = () => foe?.n || 'votre ami', int = (v, n) => Number.isInteger(v) && v >= 0 && v < n ? v : 0;
+const clean = v => String(v ?? '').replace(/[^\p{L}\p{N} .'’-]/gu, '').trim().slice(0, 12), myName = () => clean(cfg.name) || 'Joueur', foeName = () => foe?.n || 'votre ami', int = (v, n) => Number.isInteger(v) && v >= 0 && v < n ? v : 0, actor = v => NUMS.includes(v) ? v : 0;
 const duoOf = (u, n) => { const D = load('ldf.duo', {}); return D[u] || D[n] || { w: 0, l: 0 }; };
 const tally = () => { const k = duoOf(foe?.u, foeName()); return k ? `face à ${foeName()} : ${plural(k.w, 'victoire')}, ${plural(k.l, 'défaite')}` : 'premier match ensemble'; };
 const ERR = { none: 'Aucune partie avec ce code. Vérifiez-le avec votre ami.', full: 'Cette partie est déjà complète.', noway: 'Vos deux réseaux refusent de se parler. Essayez en Wi-Fi, ou en partage de connexion.', offline: 'Pas de connexion Internet, ou service de rencontre indisponible.', gone: 'La connexion avec votre ami est terminée.' };
@@ -429,8 +430,8 @@ function duelsScreen() {
 }
 function roomData(d) {
   const l = d.l; if (l) {
-    const f = { v: l.v, n: clean(l.n) || 'Joueur', u: /^[a-z0-9]{24}$/.test(l.u) && l.u !== myId ? l.u : '', p: l.p === ME && validKit(l.k) ? YOU : int(l.p, 8), k: l.p === ME ? validKit(l.k) : null, rd: !!l.rd, id: l.id | 0, c: int(l.c, 5), f: int(l.f, 4), s: int(l.s, 3) }, was = JSON.stringify(foe); foe = f; if (f.k) { const kit = JSON.stringify(f.k), o = who(YOU); if (o.name !== f.n || JSON.stringify(o.kit) !== kit) { dress(YOU, f.k, f.n); fetchKit(YOU); if (!who(YOU).pic) picQ.add(YOU); } } if (f.u) meet({ ...f, p: f.k ? f.k.f : f.p });
-    if (!room.host) { cfg.court = f.c; cfg.fmt = f.f; const g = l.go; if (g && g.id > gameId && nready) startDuel(g.id, int(g.b, 9), g.a === ME ? YOU : int(g.a, 8), g.fs === 1 ? 1 : 0, int(g.c, 5), int(g.f, 4), int(g.s, 3)); }
+    const f = { v: l.v, n: clean(l.n) || 'Joueur', u: /^[a-z0-9]{24}$/.test(l.u) && l.u !== myId ? l.u : '', p: l.p === ME && validKit(l.k) ? YOU : actor(l.p), w: int(l.w, 99), k: l.p === ME ? validKit(l.k) : null, rd: !!l.rd, id: l.id | 0, c: int(l.c, 5), f: int(l.f, 4), s: int(l.s, 3) }, was = JSON.stringify(foe); foe = f; if (f.k) { const kit = JSON.stringify(f.k), o = who(YOU); if (o.name !== f.n || JSON.stringify(o.kit) !== kit) { dress(YOU, f.k, f.n); fetchKit(YOU); if (!who(YOU).pic) picQ.add(YOU); } } if (f.u) meet({ ...f, p: f.k ? num(f.k.f) : f.p });
+    if (!room.host) { cfg.court = f.c; cfg.fmt = f.f; const g = l.go; if (g && g.id > gameId && nready) startDuel(g.id, g.b === ME ? ME : actor(g.b), g.a === ME ? YOU : actor(g.a), g.fs === 1 ? 1 : 0, int(g.c, 5), int(g.f, 4), int(g.s, 3)); }
     else if (f.rd && nready && f.id === gameId && f.v === PROTO) { const g = go = { id: gameId + 1, fs: Math.random() < .5 ? 1 : 0, c: cfg.court, f: cfg.fmt, s: cfg.speed, a: cfg.me, b: f.p === YOU ? ME : f.p }; startDuel(g.id, g.a, f.p, 1 - g.fs, g.c, g.f, g.s); }
     if (Array.isArray(l.em) && l.em[0] > emoGot) { emoGot = l.em[0]; bubble(foeName(), EMO[int(l.em[1], EMO.length)]); }
     if (l.pi) { sentPong = l.pi; } if (l.po) { const v = performance.now() - l.po; if (v >= 0 && v < 5000) rtt = rtt ? mix(rtt, v, .2) : v; }
@@ -440,14 +441,16 @@ function roomData(d) {
 }
 let sentPong = 0;
 function roomSend() {
-  sentT = performance.now(); if (!room?.linked) return; const d = { l: { v: PROTO, u: myId, n: myName(), p: cfg.me, k: cfg.me === ME ? cfg.kit : null, rd: nready ? 1 : 0, id: gameId, c: cfg.court, f: cfg.fmt, s: cfg.speed, em: emo, go: room.host ? go : null, pi: Math.round(sentT), po: sentPong } };
+  sentT = performance.now(); if (!room?.linked) return; const d = { l: { v: PROTO, u: myId, n: myName(), p: cfg.me, w: PLAYERS.length, k: cfg.me === ME ? cfg.kit : null, rd: nready ? 1 : 0, id: gameId, c: cfg.court, f: cfg.fmt, s: cfg.speed, em: emo, go: room.host ? go : null, pi: Math.round(sentT), po: sentPong } };
   if (duel) { duel.hold = mode === 'pause' ? 1 : mode === 'replay' ? 2 : 0; d.g = duel.packet(); } room.send(d);
 }
 setInterval(() => { if (room && performance.now() - sentT > (duel ? 60 : 180)) roomSend(); }, 60);
+// A friend whose game only knows the first eight sees Inara in place of the others: both phones then count with her qualities.
+const skills = ({ spd, pow, prec, srv, tch }) => ({ spd, pow, prec, srv, tch });
 // first: 0 = I serve first
 function startDuel(id, mine, his, first, court, fmt, speed) {
   gameId = id; nready = false; duo = 'lobby'; cfg.me = mine; const a = who(mine), b = who(his);
-  play(false, { duel: id, first, players: [{ ...a, ...(mine === ME ? EVEN : {}), name: myName() }, { ...b, name: foeName() }], human: [true, true], level: LEVELS[0], court: COURTS[court], format: FORMATS[Object.keys(FORMATS)[fmt]] }); duel.speed = speed; roomSend();
+  play(false, { duel: id, first, players: [{ ...a, ...(mine === ME ? EVEN : mine > YOU && !foe?.w ? skills(PLAYERS[0]) : {}), name: myName() }, { ...b, name: foeName() }], human: [true, true], level: LEVELS[0], court: COURTS[court], format: FORMATS[Object.keys(FORMATS)[fmt]] }); duel.speed = speed; roomSend();
   say(first === 0 ? 'À vous de servir' : `${foeName()} sert`, `Contre ${foeName()}`, 2600); buzz(80); snd.applause(.5);
 }
 function duoScreen() {
@@ -531,7 +534,7 @@ function profile() {
 // Tournament: eight players, three rounds, kept between sessions
 const ROUNDS = ['Quart de finale', 'Demi-finale', 'Finale'], TC = [1, 3, 0];
 const loadTour = () => { try { return JSON.parse(localStorage.getItem('ldf.tour')); } catch { return null; } }, saveTour = t => localStorage.setItem('ldf.tour', JSON.stringify(t)), dropTour = () => { localStorage.removeItem('ldf.tour'); tour = null; };
-function newTour() { let o = PLAYERS.map((_, i) => i).filter(i => i !== cfg.me); for (let i = o.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [o[i], o[j]] = [o[j], o[i]]; } tour = { me: cfg.me, r: 0, fmt: cfg.fmt, lvl: cfg.lvl, rounds: [[cfg.me, ...o.slice(0, 7)]] }; saveTour(tour); draw(); }
+function newTour() { let o = NUMS.filter(i => i !== cfg.me); for (let i = o.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [o[i], o[j]] = [o[j], o[i]]; } tour = { me: cfg.me, r: 0, fmt: cfg.fmt, lvl: cfg.lvl, rounds: [[cfg.me, ...o.slice(0, 7)]] }; saveTour(tour); draw(); }
 function advance(t) { const c = t.rounds.at(-1), st = i => { const p = who(i); return p.spd + p.pow + p.prec + p.srv + p.tch; }, n = [t.me]; for (let i = 2; i < c.length; i += 2) { const a = c[i], b = c[i + 1]; n.push(Math.random() < .5 + (st(a) - st(b)) * .6 ? a : b); } t.rounds.push(n); }
 function draw() {
   const t = tour; cfg.me = t.me; rivals(); showcase(); dropAsk = false; const col = [0, 1, 2].map(r => `<div><b>${ROUNDS[r]}</b>${(t.rounds[r] || Array(8 >> r).fill(null)).map(i => i === null ? '<p>…</p>' : `<p class="${i === t.me ? 'me' : ''}">${face(i)}${t.rounds[r + 1] && !t.rounds[r + 1].includes(i) ? `<s>${who(i).name}</s>` : who(i).name}</p>`).join('')}</div>`).join('');
@@ -553,7 +556,7 @@ function portrait(d) { // drawn on the game's own canvas, just before the frame 
   const o = document.createElement('canvas'); o.width = o.height = W; const x = o.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(gl.domElement, 0, 0, W, W); sitter?.dispose(); sitter = a; resize(); return o.toDataURL('image/webp', .86);
 }
 const shirts = {}, shirtOf = (i, k) => shirts[[i, k.t, k.n]] ||= shirtPic(i, COLORS[k.t], COLORS[k.n]);
-function anyKit() { const k = cfg.kit, w = won(), d = n => Math.random() * n | 0; for (const n in KIT_MAX) if (!['f', 'one'].includes(n)) k[n] = d(KIT_MAX[n]); k.f = d(8); k.k = 0; if (d(2)) k.x = 0; if (d(3)) k.v = 0; k.w = 1; while (locked(k.m, w)) k.m = d(PATTERNS.length); if (PLAYERS[k.f].f) { k.d = 1; if (k.c < 3) k.c = 7; } else if (k.c > 6) k.c = 3; while (k.n === k.t) k.n = d(COLORS.length); lockT = ''; }
+function anyKit() { const k = cfg.kit, w = won(), d = n => Math.random() * n | 0; for (const n in KIT_MAX) if (!['f', 'one'].includes(n)) k[n] = d(KIT_MAX[n]); k.f = d(PLAYERS.length); k.k = 0; if (d(2)) k.x = 0; if (d(3)) k.v = 0; k.w = 1; while (locked(k.m, w)) k.m = d(PATTERNS.length); if (PLAYERS[k.f].f) { k.d = 1; if (k.c < 3) k.c = 7; } else if (k.c > 6) k.c = 3; while (k.n === k.t) k.n = d(COLORS.length); lockT = ''; }
 // The outfits to be won: stars come from the challenges, cups from tournaments
 const won = () => ({ stars: allStars(), cups: recOf().cups + (loadCar()?.titles || []).length }), locked = (i, w = won()) => PATTERNS[i][1] && w[PATTERNS[i][1]] < PATTERNS[i][2];
 const lockText = i => { const [n, k, c] = PATTERNS[i], h = won()[k]; return `${n} : ${k === 'stars' ? `${c} étoiles aux défis` : c > 1 ? `${c} tournois gagnés` : 'un tournoi gagné'}. Vous en avez ${h}.`; };
@@ -561,7 +564,7 @@ const GEST = { one: ['bh', 'top', -.78, 1, -.38], p: ['fh', 'top', .8, 1, -.38],
 const PARTS = [['Haut', 't'], ['Bas', 'b'], ['Accessoires', 'a'], ['Raquette', 'r'], ['Motif', 'n']];
 function look() {
   cfg.me = ME; wear(); save(); PLAYERS.forEach(p => loadExtra(p.id)); menuCam = lpage < 2 ? 24 : 21; showcase(); const k = cfg.kit, P = PLAYERS[k.f], sg = (n, t, names, cls = '') => seg('k_' + n, t, names, k[n]).replace('class="line', `class="line ${cls}`), w = won();
-  const body = [() => `${nameField(clean(cfg.name))}<div class="line"><div class="lab"><b>Visage</b></div><div class="pics">${PLAYERS.map((p, i) => `<button data-set="k_f:${i}" aria-pressed="${i === k.f}" aria-label="Visage ${i + 1}">${face(i)}</button>`).join('')}</div></div>${swatches('k_k', 'Peau', [P.skin, ...SKINS.slice(1)], SKIN_NAMES, k.k).replace('class="sw"', 'class="sw nine"')}`,
+  const body = [() => `${nameField(clean(cfg.name))}<div class="line"><div class="lab"><b>Visage</b></div><div class="pics cast">${PLAYERS.map((p, i) => `<button data-set="k_f:${i}" aria-pressed="${i === k.f}" aria-label="Visage ${i + 1}">${face(num(i))}</button>`).join('')}</div></div>${swatches('k_k', 'Peau', [P.skin, ...SKINS.slice(1)], SKIN_NAMES, k.k).replace('class="sw"', 'class="sw nine"')}`,
     () => `${sg('c', 'Coupe', CUTS, 'grid5')}${swatches('k_h', 'Couleur', HAIRS, HAIR_NAMES, k.h)}${sg('d', 'Barbe', BEARDS, 'grid3')}`,
     () => `${sg('s', 'Taille', SIZES)}${sg('w', 'Carrure', BUILDS)}${sg('x', 'Tête', GEAR)}${sg('v', 'Lunettes', GLASSES)}`,
     () => `<div class="line"><div class="lab"><b>Maillot</b></div><div class="pics six">${PATTERNS.map(([n], i) => locked(i, w) && i !== k.m ? `<button data-lock="${i}" class="lock" aria-label="${n}, à gagner"><img src="${shirtOf(i, k)}" alt=""></button>` : `<button data-set="k_m:${i}" aria-pressed="${i === k.m}" aria-label="${n}"><img src="${shirtOf(i, k)}" alt=""></button>`).join('')}</div><p class="tip" role="status">${lockT || PATTERNS[k.m][0]}</p></div>${seg('lp', 'Couleurs', PARTS.map(p => p[0]), part)}${swatches('k_' + PARTS[part][1], '', COLORS, COLOR_NAMES, k[PARTS[part][1]])}${sg('i', 'Initiales', INITIALS)}`,
@@ -680,7 +683,7 @@ const GO = {
   home: () => { if (duel) leaveRoom(); home(); }, quick: () => { tour = null; setup('quick'); }, train: () => { tour = null; setup('train'); }, tour: () => { tour = loadTour(); tour ? draw() : setup('tour'); }, opts: options, help: () => { optTab = 'cmd'; options(); }, prof: profile, play: () => GO[PLAYS.some(p => p[0] === cfg.pk) ? cfg.pk : 'quick'](), learn: () => startLesson(0),
   now: () => play(false, { intro: true }), start: () => setupKind === 'tour' ? newTour() : play(setupKind === 'train', { intro: setupKind === 'quick' }), tplay: () => playTour(true), draw,
   car: () => { tour = null; carScreen(); }, cnew: carStart, center: () => { const c = loadCar(); car.enter(c); saveCar(c); carNote = ''; carDraw(); }, cdraw: carDraw, cplay: carPlay, crest: () => { const c = loadCar(); carNote = recap(car.rest(c)); saveCar(c); carScreen(); }, crank: carRank, cup: carSkills, cdrop: () => { if (!dropAsk) { dropAsk = true; $('[data-go=cdrop]').textContent = 'Tout effacer ?'; return; } localStorage.removeItem('ldf.car'); carNote = ''; carScreen(); },
-  look: () => { if (tab !== 'look') lookFrom = tab; if (!cfg.kit) cfg.kit = { ...KIT, f: cfg.me < 8 ? cfg.me : KIT.f }; look(); }, lookok: () => back?.(), lookany: () => { anyKit(); save(); look(); }, padset: () => padScreen(options), padok: () => back?.(), padreset: () => { const l = padOf().l; cfg.pad = { l }; save(); applyPad(); padScreen(); }, cupok: () => endCup(), dagain: () => startDrill(drill.D.id), dnext: () => startDrill(DRILLS[(DRILLS.indexOf(drill.D) + 1) % DRILLS.length].id),
+  look: () => { if (tab !== 'look') lookFrom = tab; if (!cfg.kit) cfg.kit = { ...KIT, f: cfg.me === ME ? KIT.f : rowOf(cfg.me) }; look(); }, lookok: () => back?.(), lookany: () => { anyKit(); save(); look(); }, padset: () => padScreen(options), padok: () => back?.(), padreset: () => { const l = padOf().l; cfg.pad = { l }; save(); applyPad(); padScreen(); }, cupok: () => endCup(), dagain: () => startDrill(drill.D.id), dnext: () => startDrill(DRILLS[(DRILLS.indexOf(drill.D) + 1) % DRILLS.length].id),
   tdrop: () => { if (!dropAsk) { dropAsk = true; $('[data-go=tdrop]').textContent = 'Confirmer l’abandon'; return; } dropTour(); setup('tour'); },
   camset: () => camScreen(scr === 'pause' ? () => { mode = 'play'; pause(); } : options), camok: () => back?.(), camreset: () => { delete cfg.cams?.[cfg.cam]; save(); camScreen(); },
   aide: openHelp, visit: () => { home(); guide.start(VISIT); },
@@ -756,4 +759,5 @@ function tick(dt) {
 }
 if (cfg.kit) { await loadExtra(PLAYERS[cfg.kit.f].id); wear(); picQ.add(ME); } applyPad(); if (!cfg.aide) document.body.dataset.fresh = '1'; $('#intro').onpointerdown = endIntro;
 bindTouch(document); resize(); setVenue(COURTS[0].id); home(); applyVol(); listen(); requestAnimationFrame(frame);
-window.__game = { blurs, get men() { return men; }, guide, advise, project: (x, y, z) => { const v = new T.Vector3(x, y, z).project(cam); return [(v.x + 1) / 2 * innerWidth, (1 - v.y) / 2 * innerHeight]; }, duoTest: n => { friends = ['duo-friends', 'duo-duels', 'duo-invite'].includes(n) ? [{ u: 'x', n: 'Maximilienne', p: 4 }, { u: 'y', n: 'Léo', p: 1 }] : []; duelsOf = n === 'duo-duels' ? 0 : null; inv = null; localStorage.setItem('ldf.duo', '{"x":{"w":12,"l":9}}'); localStorage.setItem('ldf.hist', JSON.stringify(Array.from({ length: 9 }, (_, i) => ({ t: 1.76e12 - i * 9e7, u: 'x', w: i < 3 ? 1 : 0, sc: i % 2 ? '4-2' : '6-4  3-6  7-5', c: i % 5, top: [198, 204], ace: [2, 1], long: 17 })))); duo = { friends: '', duels: '', invite: 'host' }[n.slice(4)] ?? n.slice(4); if (n === 'duo-invite') { inv = friends[0]; invS = 'away'; } duel = null; foe = { v: PROTO, n: 'Maximilienne', p: 4, rd: true, id: 0 }; typed = '482'; duoErr = duo ? '' : ERR.noway; room = duo === 'host' || duo === 'lobby' ? { code: '482913', state: duo === 'host' ? 'open' : 'linked', host: true, linked: duo === 'lobby', close() { }, send() { } } : null; if (cfg.me === 4) cfg.me = 0; duoScreen(); }, results, get net() { return { friends, inv, invS, ask, bell, myId, room, foe, duel, duo, rtt }; }, get tab() { return tab; }, get tv() { return { tv, rp, wp: !!sweep, stats: !$('#stats').hidden }; }, life, plan, music: snd.musicState, get venue() { return venue; }, snd, get drill() { return drill; }, get lesson() { return lesson; }, startLesson, profile, get career() { return loadCar(); }, results, startDrill, next: () => nextPoint(), carScreen, ceremony, endIntro, who, recap, get shown() { return demoS; }, get M() { return M; }, get mode() { return mode; }, get men() { return men; }, cfg, tick, play, setup, view: (p, t, f, k = 0) => { for (let i = 0; i < 60; i++) venue.tick(time, k, ballM.position); if (cam.view?.enabled) cam.clearViewOffset(); cam.position.set(...p); cam.fov = f; cam.near = .05; cam.updateProjectionMatrix(); cam.lookAt(...t); gl.render(venue.scene, cam); }, info: () => gl.info.render, home, openReplay, openClose, side: (k = 1) => { const x = men[0].root.position.x; cam.position.set(x + 1.1 * k, 1.3, 8.2); cam.lookAt(x, .95, 12.4); cam.fov = 44; cam.updateProjectionMatrix(); gl.render(venue.scene, cam); }, info: () => gl.info.render, get camera() { return { p: cam.position.toArray(), fov: cam.fov, near: cam.near, fr, rp, tune: cm.tuneOf(cfg.cams, cfg.cam), on: camOn }; }, camScreen, camOpen, setCam: k => { cfg.cam = k; camSnap = true; }, PLAYERS };
+const cast = (async () => { for (const p of PLAYERS) if (!here(p.id)) await preload([p.id]); showKey = ''; if (mode === 'menu' && M?.show) setMen(M.p[0].d, M.p[1].d); })();
+window.__game = { cast, blurs, get men() { return men; }, guide, advise, project: (x, y, z) => { const v = new T.Vector3(x, y, z).project(cam); return [(v.x + 1) / 2 * innerWidth, (1 - v.y) / 2 * innerHeight]; }, duoTest: n => { friends = ['duo-friends', 'duo-duels', 'duo-invite'].includes(n) ? [{ u: 'x', n: 'Maximilienne', p: 4 }, { u: 'y', n: 'Léo', p: 1 }] : []; duelsOf = n === 'duo-duels' ? 0 : null; inv = null; localStorage.setItem('ldf.duo', '{"x":{"w":12,"l":9}}'); localStorage.setItem('ldf.hist', JSON.stringify(Array.from({ length: 9 }, (_, i) => ({ t: 1.76e12 - i * 9e7, u: 'x', w: i < 3 ? 1 : 0, sc: i % 2 ? '4-2' : '6-4  3-6  7-5', c: i % 5, top: [198, 204], ace: [2, 1], long: 17 })))); duo = { friends: '', duels: '', invite: 'host' }[n.slice(4)] ?? n.slice(4); if (n === 'duo-invite') { inv = friends[0]; invS = 'away'; } duel = null; foe = { v: PROTO, n: 'Maximilienne', p: 4, rd: true, id: 0 }; typed = '482'; duoErr = duo ? '' : ERR.noway; room = duo === 'host' || duo === 'lobby' ? { code: '482913', state: duo === 'host' ? 'open' : 'linked', host: true, linked: duo === 'lobby', close() { }, send() { } } : null; if (cfg.me === 4) cfg.me = 0; duoScreen(); }, results, get net() { return { friends, inv, invS, ask, bell, myId, room, foe, duel, duo, rtt }; }, get tab() { return tab; }, get tv() { return { tv, rp, wp: !!sweep, stats: !$('#stats').hidden }; }, life, plan, music: snd.musicState, get venue() { return venue; }, snd, get drill() { return drill; }, get lesson() { return lesson; }, startLesson, profile, get career() { return loadCar(); }, results, startDrill, next: () => nextPoint(), carScreen, ceremony, endIntro, who, recap, get shown() { return demoS; }, get M() { return M; }, get mode() { return mode; }, get men() { return men; }, cfg, tick, play, setup, view: (p, t, f, k = 0) => { for (let i = 0; i < 60; i++) venue.tick(time, k, ballM.position); if (cam.view?.enabled) cam.clearViewOffset(); cam.position.set(...p); cam.fov = f; cam.near = .05; cam.updateProjectionMatrix(); cam.lookAt(...t); gl.render(venue.scene, cam); }, info: () => gl.info.render, home, openReplay, openClose, side: (k = 1) => { const x = men[0].root.position.x; cam.position.set(x + 1.1 * k, 1.3, 8.2); cam.lookAt(x, .95, 12.4); cam.fov = 44; cam.updateProjectionMatrix(); gl.render(venue.scene, cam); }, info: () => gl.info.render, get camera() { return { p: cam.position.toArray(), fov: cam.fov, near: cam.near, fr, rp, tune: cm.tuneOf(cfg.cams, cfg.cam), on: camOn }; }, camScreen, camOpen, setCam: k => { cfg.cam = k; camSnap = true; }, PLAYERS };

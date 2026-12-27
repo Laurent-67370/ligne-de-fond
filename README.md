@@ -9,7 +9,7 @@ code, joueurs, courts et sons sont générés par le code de ce dossier.
 
 - **Physique de balle** : traînée, effet Magnus (lifté, slicé, latéral), rebond selon la surface, bande du filet.
 - **Coups** : lifté, à plat, slicé, lob, amortie, volée, smash, service en trois effets.
-- **5 courts** : dur, terre battue, gazon, parc, salle. **8 joueurs** fictifs, chacun avec son style.
+- **5 courts** : dur, terre battue, gazon, parc, salle. **16 joueurs** fictifs, chacun avec son style.
 - **Modes** : match (tie-break à deux sets gagnants), tournoi sauvegardé, entraînement à la machine à balles.
 - **6 caméras de jeu**, replay avec 11 caméras et ralenti, **Close Call** sur les balles limites.
 - **4 niveaux**, frappe simple ou au timing, placement assisté ou manuel.
@@ -44,6 +44,7 @@ Dans un navigateur : `python3 -m http.server` dans ce dossier, puis `http://loca
 - `node tools/sim.mjs [ia|courts|humain]` : vérifie la physique et le score, puis simule des matchs pour l'équilibrage.
 - `node tools/e2e.mjs <dossier> none [match|menus]` : joue dans Chromium et enregistre des captures.
 - `python tools/bodies/build.py <clone de makehuman>` : reconstruit les joueurs de `assets/players/` (corps MakeHuman, CC0).
+- `node tools/roster.mjs <dossier>` : les seize joueurs (numéros, équilibre, anciennes sauvegardes). Les numéros 8 et 9 sont réservés au joueur personnalisé et à celui de l'ami ; les huit derniers joueurs vont de 10 à 17.
 - `node tools/players.mjs <dossier>` : photos de studio des joueurs.
 - `node tools/menus.mjs <dossier>` : vérifie que les menus tiennent sur les écrans de téléphone.
 - `src/ui.js` : éléments des menus (barre d'onglets, vignettes, réglages, scène du joueur). `node tools/thumbs.mjs <dossier>` refait les vignettes de `assets/ui/`.

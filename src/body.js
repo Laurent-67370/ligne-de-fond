@@ -7,7 +7,8 @@ const DIR = 'assets/players/', cache = {}, V = a => new T.Vector3(...a);
 export const B = Object.fromEntries(['pelvis', 'belly', 'chest', 'neck', 'clavR', 'clavL', 'upR', 'upL', 'foR', 'foL', 'wrR', 'wrL', 'haR', 'haL', 'thR', 'thL', 'shR', 'shL', 'ftR', 'ftL', 'head'].map((n, i) => [n, i]));
 
 // Pictures are decoded before the first frame: a player never appears untextured.
-const pics = {}, pic = async (n, dir = DIR) => { const i = pics[n] = new Image(); i.src = dir + n + '.webp'; await i.decode(); };
+const pics = {}, pic = async (n, dir = DIR) => { const i = new Image(); i.src = dir + n + '.webp'; await i.decode(); pics[n] ||= i; };
+export const here = id => !!cache[id];
 /** Fine: pores of the skin and light on the eyes, left out in the light graphics. */
 export const detail = { fine: true };
 let pore = null;
@@ -86,6 +87,7 @@ function dyeParts(g, d, all) { // headband, cap, socks and shoes are painted ver
 }
 
 export function makeBody(d, root) {
+  if (!here(d.id)) d = { ...d, id: d.f ? 'inara' : 'teo' }; // not loaded yet: somebody stands in
   const c = cache[d.id], { m } = c, x = d.kit && extra[d.id], K = d.kit, redo = x && (K.c || K.x), j = {}; for (const [k, v] of Object.entries(m.j)) j[k] = Array.isArray(v[0]) ? v.map(V) : V(v);
   const geos = Object.fromEntries(Object.entries(m.parts).filter(([n]) => !redo || !['hair', 'tail', 'tie'].includes(n)).map(([n, e]) => [n, geo(c, e)])); if (K && K.w !== 1) for (const n of ['skin', 'cloth', 'plain']) girth(geos[n], K.w - 1);
   const S = o => new T.MeshStandardMaterial(o), mats = {
