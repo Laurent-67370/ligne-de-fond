@@ -49,7 +49,7 @@ export class Match {
     const sv = this.p[this.server], rc = this.p[this.receiver]; this.taker = -1;
     this.boxSide = -sv.side * ((this.o.serve ? this.balls % 2 === 0 : s.even) ? 1 : -1);             // sign of x in the target box
     this.serveX = -this.boxSide;
-    if (!second) { sv.x = this.serveX * 1.1; sv.z = sv.side * 12.15; rc.x = this.boxSide * 3.3; rc.z = rc.side * 12.7; if (this.o.serve) { rc.x = -7.4; rc.z = -14; } }
+    if (!second) { sv.x = this.serveX * 1.1; sv.z = sv.side * 12.15; rc.x = this.boxSide * 3.3; rc.z = rc.side * 12.7; if (this.o.serve && !this.o.ace) { rc.x = -7.4; rc.z = -14; } }
     sv.vx = sv.vz = rc.vx = rc.vz = 0;
     if (this.pair) { // one up, one back on both sides
       const a = this.mate(sv.i), b = this.mate(rc.i); sv.half = this.serveX; a.half = -this.serveX; rc.half = this.boxSide; b.half = -this.boxSide; a.net = b.net = true;
@@ -145,6 +145,7 @@ export class Match {
     p.leave = false; this.#flown(p, kind);
     if (this.net) this.#sent(p, type, kind, b.speed);
     this.on('hit', { who: p.i, type, kind, speed: b.speed * 3.6, power: b.speed / 45 });
+    if (this.o.ace && p.i) this.#end('point', 1, 'Rendu');
   }
 
   // A stroke has left: who takes the ball on the other side, and where everybody goes.
@@ -233,7 +234,7 @@ export class Match {
   #incoming(p) { return this.phase === 'rally' && (this.last ^ p.i) & 1 && this.path.length > 0 && (!this.pair || this.taker === p.i); }
 
   #tickPlayer(p) {
-    const inc = this.#incoming(p), feeder = (this.o.practice || this.o.serve) && p.i === 1; // o.serve, o.volley: training, see drills.js
+    const inc = this.#incoming(p), feeder = (this.o.practice || this.o.serve && !this.o.ace) && p.i === 1; // o.serve, o.volley: training, see drills.js. o.ace: serves to a computer that tries to return them
     if (feeder || this.net && !this.own[p.i]) {
       if (this.net) return; p.vx = p.vz = 0; return; }
     if (inc && !p.plan && this.t >= p.planT) p.plan = this.#plan(p);

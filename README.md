@@ -18,6 +18,8 @@ code, joueurs, courts et sons sont générés par le code de ce dossier.
 
 **Tournoi de doubles** (`src/cup.js`) : huit équipes, trois tours. Chaque téléphone garde sa copie (`ldf.cups2`, par ami ; `''` pour le tournoi joué seul) et les échange dans le salon ; `newer` garde la plus avancée. Le tableau se déduit du tirage, donc les deux écrans montrent le même.
 
+**Défis à deux** (`src/dares.js`) : le plus long échange est un vrai match à distance (`Duel`) dont on ne compte que les frappes. Les cibles et les aces se jouent en même temps, chacun sur son téléphone : seul le score voyage dans le message du salon (`vs`), et une graine commune donne les mêmes cercles. Un ami dont le jeu ne connaît pas les défis (`z` absent) ne se les voit pas proposer.
+
 Simplification : les joueurs ne changent pas de côté, le vôtre reste toujours en bas de l'écran.
 
 ## Commandes
@@ -54,7 +56,7 @@ Dans un navigateur : `python3 -m http.server` dans ce dossier, puis `http://loca
 - `src/ui.js` : éléments des menus (barre d'onglets, vignettes, réglages, scène du joueur). `node tools/thumbs.mjs <dossier>` refait les vignettes de `assets/ui/`.
 - Jeu en ligne : `src/duel.js` synchronise les deux moitiés du match (chaque téléphone reste maître de son joueur, la balle envoyée est un peu ralentie pour cacher le trajet du réseau), `src/net.js` relie les téléphones (WebRTC, rendez-vous et relais du service public PeerJS). Si le format des messages change, augmenter `PROTO` dans `src/main.js`.
 - `node tools/net.mjs` : joue des matchs entiers sur de mauvais réseaux simulés et vérifie que les deux côtés sont d'accord.
-- `node tools/coupe.mjs` : tirage et tableau du tournoi de doubles, copies abîmées. `node tools/tournoi.mjs <dossier>` : le tournoi seul, puis entre deux copies reliées, interrompu et repris.
+- `node tools/coupe.mjs` : tirage et tableau du tournoi de doubles, copies abîmées. `node tools/tournoi.mjs <dossier>` : le tournoi seul, puis entre deux copies reliées, interrompu et repris. `node tools/defis.mjs <dossier> [echange|cibles|aces]` : les défis à deux entre deux copies reliées, abandon et coupure compris.
 - `node tools/double.mjs` : matchs de double sans écran (tour de service, équilibre, longueur des échanges). `node tools/quatre.mjs <dossier>` : un double entier à l'écran.
 - `node tools/equipe.mjs <dossier>` : deux copies reliées jouent dans la même équipe contre l'ordinateur.
 - `node tools/duo.mjs <dossier>` : deux vraies copies du jeu se rejoignent par code et jouent (demande `npm i --no-save peer`).
