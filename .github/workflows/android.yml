@@ -18,6 +18,8 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - name: Version and news read by installed games
+        run: node tools/release.mjs
       - name: Simulated matches
         run: node tools/sim.mjs courts
       - name: Match over a simulated network
@@ -54,5 +56,4 @@ jobs:
         run: |
           gh release delete apk --yes --cleanup-tag || true
           gh release create apk ligne-de-fond.apk --target "$GITHUB_SHA" \
-            --title "Ligne de Fond — APK Android" \
-            --notes "Téléchargez ligne-de-fond.apk sur votre téléphone, ouvrez-le et autorisez l'installation depuis cette source. Version construite depuis ${GITHUB_SHA::7}."
+            --title "$(node tools/release.mjs name)" --notes "$(node tools/release.mjs notes)"

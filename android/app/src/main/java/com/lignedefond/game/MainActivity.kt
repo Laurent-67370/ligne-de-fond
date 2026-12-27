@@ -3,9 +3,11 @@ package com.lignedefond.game
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.VibrationEffect
@@ -24,6 +26,7 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.Toast
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -268,6 +271,16 @@ class MainActivity : Activity() {
         fun share(text: String) = runOnUiThread {
             val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
             startActivity(Intent.createChooser(send, null))
+        }
+
+        /** Hands the latest APK to the browser. The address is fixed: the page cannot open anything else. */
+        @JavascriptInterface
+        fun update() = runOnUiThread {
+            try {
+                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/Laurent-67370/ligne-de-fond/releases/download/apk/ligne-de-fond.apk")))
+            } catch (_: ActivityNotFoundException) {
+                Toast.makeText(this@MainActivity, "Aucun navigateur pour télécharger le jeu", Toast.LENGTH_LONG).show()
+            }
         }
 
         @JavascriptInterface

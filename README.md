@@ -39,7 +39,7 @@ Dans un navigateur : `python3 -m http.server` dans ce dossier, puis `http://loca
 
 ## Développer
 
-- `src/version.js` : numéro de version, affiché sur l'accueil et repris dans l'APK. Augmenter `VERSION` et `BUILD` à chaque publication.
+- `src/version.js` : numéro de version, affiché sur l'accueil et repris dans l'APK. Augmenter `VERSION` et `BUILD` à chaque publication et y écrire les nouveautés (`NEWS`) : la CI les met dans la release, où les jeux déjà installés les lisent pour afficher « Nouvelle version » sur l'accueil.
 - `src/physics.js`, `rules.js`, `match.js` : le jeu sans affichage ; `athlete.js`, `venue.js`, `main.js` : l'image et l'interface.
 - `node tools/sim.mjs [ia|courts|humain]` : vérifie la physique et le score, puis simule des matchs pour l'équilibrage.
 - `node tools/e2e.mjs <dossier> none [match|menus]` : joue dans Chromium et enregistre des captures.
