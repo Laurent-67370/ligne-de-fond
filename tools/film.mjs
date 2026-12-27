@@ -4,7 +4,7 @@ const ev = (f, a) => pg.evaluate(f, a), text = s => pg.textContent(s), before = 
 await step(3); await snap('accueil'); await pg.click('#screen .foot [data-go=film]'); let total = 0;
 const run = (n, until) => ev(([n, u]) => { const G = __game, f = u && new Function('G', 'return ' + u), i0 = G.film?.i; window.__skipDraw = true; let i = 0; const hits = {}, cams = new Set(), courts = new Set(), was = { v: false }; for (; i < n && G.film?.i === i0; i++) { G.tick(1 / 60); const a = G.M.p[0].arm?.type; if (a) hits[a] = 1; if (G.film) { cams.add(G.film.cam); courts.add(G.M.o.court.id); } if (G.mode === 'replay') was.v = true; if (f && f(G)) break; } window.__skipDraw = false; G.tick(.0001); return { i, at: G.film?.i, hits: Object.keys(hits), cams: cams.size, courts: courts.size, replay: was.v, mode: G.mode }; }, [n, until]);
 for (let i = 0; i < 6; i++) { if (!does(i < 4 ? 0 : 1)) continue; if (part === '1' && i === 4) await ev(() => __game.startFilm(4));
-  assert.equal(await ev(() => __game.film.i), i); await step(150); await snap('demo' + (i + 1)); assert.match(await text('.film'), new RegExp(`^${i + 1}/7`));
+  assert.equal(await ev(() => __game.film.i), i); await step(i === 1 ? 20 : 150); await snap('demo' + (i + 1)); assert.match(await text('.film'), new RegExp(`^${i + 1}/7`));
   if (i === 3) { const q = await run(4000, "G.mode === 'replay'"); assert(q.replay, 'slow motion'); await step(40); await snap('demo-ralenti'); }
   if (i === 5) { await run(520, ''); await snap('demo-court'); }
   const r = await run(4200); total += r.i / 60; console.log('scène', i + 1, Math.round(r.i / 60 + 2.5), 's', JSON.stringify(r)); assert.equal(r.at, i + 1);

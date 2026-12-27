@@ -11,7 +11,7 @@ export class Alive {
     const [c, x] = canvas(64, 16), G = x.createLinearGradient(0, 0, 64, 0); G.addColorStop(0, 'rgba(255,255,255,0)'); G.addColorStop(.12, 'rgba(255,255,255,.75)'); G.addColorStop(.8, '#fff'); G.addColorStop(1, 'rgba(255,255,255,0)');
     x.fillStyle = G; x.fillRect(0, 2, 64, 12); x.globalCompositeOperation = 'destination-out'; for (const y of [5, 9, 12]) { x.fillStyle = 'rgba(0,0,0,.35)'; x.fillRect(0, y, 64, 1); }
     this.marks = new T.InstancedMesh(new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ map: new T.CanvasTexture(c), color: '#542713', transparent: true, opacity: .44, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), NM);
-    this.marks.frustumCulled = false; this.marks.renderOrder = 1; this.sl = [0, 1].map(() => [null, null]);
+    this.marks.frustumCulled = false; this.marks.renderOrder = 1; this.sl = [0, 1, 2, 3].map(() => [null, null]);
     // Dust: soft discs that grow and fade
     const g = new T.BufferGeometry(); this.P = new Float32Array(ND * 3); this.A = new Float32Array(ND * 2); this.C = new Float32Array(ND * 3); this.V = new Float32Array(ND * 5); // velocity, age, life
     g.setAttribute('position', new T.BufferAttribute(this.P, 3)); g.setAttribute('aS', new T.BufferAttribute(this.A, 2)); g.setAttribute('aC', new T.BufferAttribute(this.C, 3)); this.di = 0;
@@ -20,7 +20,7 @@ export class Alive {
       fragmentShader: 'varying float vA;varying vec3 vC;void main(){float d=length(gl_PointCoord-.5)*2.;gl_FragColor=vec4(vC,vA*pow(max(0.,1.-d),1.4));\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}' })); this.dustM.frustumCulled = false; this.dustM.renderOrder = 3;
     // Where a foot is close to the ground the light does not get in
     const [fc, fx] = canvas(32, 32), fg = fx.createRadialGradient(16, 16, 1, 16, 16, 16); fg.addColorStop(0, 'rgba(0,0,0,.75)'); fg.addColorStop(.45, 'rgba(0,0,0,.42)'); fg.addColorStop(1, 'rgba(0,0,0,0)'); fx.fillStyle = fg; fx.fillRect(0, 0, 32, 32);
-    this.near = new T.InstancedMesh(new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ map: new T.CanvasTexture(fc), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }), 4); this.near.frustumCulled = false; this.near.renderOrder = 2; this.dn = [[0, 0], [0, 0]];
+    this.near = new T.InstancedMesh(new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ map: new T.CanvasTexture(fc), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }), 8); this.near.frustumCulled = false; this.near.renderOrder = 2; this.dn = [0, 1, 2, 3].map(() => [0, 0]);
     this.kids = new Kids(parent); parent.add(this.marks, this.near, this.dustM); this.hue = new T.Color(); this.clear();
   }
   /** A new match: a clean court. */
@@ -41,7 +41,7 @@ export class Alive {
     men.forEach((m, j) => { for (let i = 0; i < 2; i++) {
       const s = this.sl[j]; if (!m.slide || !m.lock[i].on || dt > .2) { s[i] = null; continue; } W.copy(m.foot[i].position); m.root.localToWorld(W);
       if (this.surf === 'clay') { if (Math.random() < dt * 34) this.puff(W.x, 0, W.z, 1, .5, m.s.vx * .1, m.s.vz * .1); if (!live) continue; const q = s[i] ||= { x: W.x, z: W.z, i: -1 }, l = Math.hypot(W.x - q.x, W.z - q.z); if (l > 1.6) s[i] = null; else if (l > .1) { if (q.i < 0) q.i = this.mi++ % NM; this.#put(q.i, (W.x + q.x) / 2, (W.z + q.z) / 2, -Math.atan2(W.z - q.z, W.x - q.x), l + .24, .11); } } } });
-    men.forEach((m, j) => { for (let i = 0; i < 2; i++) {
+    this.near.count = men.length * 2; men.forEach((m, j) => { for (let i = 0; i < 2; i++) {
       W.copy(m.foot[i].position); const h = W.y; m.root.localToWorld(W); const k = Math.max(0, 1 - Math.max(0, h) / .16), v = Math.hypot(m.s.vx, m.s.vz), a = v > .6 ? -Math.atan2(m.s.vz * (m.root.rotation.y ? -1 : 1), m.s.vx * (m.root.rotation.y ? -1 : 1)) : Math.PI / 2;
       O.position.set(W.x, .005, W.z); O.rotation.set(0, a, 0); O.scale.set(.46 * k, 1, .3 * k); O.updateMatrix(); this.near.setMatrixAt(j * 2 + i, O.matrix);
       const on = m.lock[i].on ? 1 : 0; if (on && !this.dn[j][i] && live && !m.slide && v > 1.6 && this.surf === 'clay' && dt < .2) this.#put(this.mi++ % NM, W.x, W.z, a, .27, .085); this.dn[j][i] = on;

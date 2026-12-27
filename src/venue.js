@@ -40,11 +40,11 @@ function courtTexture(c, big) {
   return tex(cv);
 }
 
-function net(g) {
+function net(g, X) {
   const [cv, x] = canvas(64, 64); x.strokeStyle = 'rgba(18,22,24,.95)'; x.lineWidth = 7; x.strokeRect(0, 0, 64, 64);
-  const t = tex(cv); t.wrapS = t.wrapT = T.RepeatWrapping; const X = COURT.POSTX, N = 72, Q = 7, pos = [], uv = [], ix = [], tp = [], ti = [];
+  const t = tex(cv); t.wrapS = t.wrapT = T.RepeatWrapping; const N = 72, Q = 7, pos = [], uv = [], ix = [], tp = [], ti = [];
   for (let i = 0; i <= N; i++) {
-    const px = -X + 2 * X * i / N, h = netHeight(px); for (let j = 0; j <= Q; j++) { const y = .02 + (h - .07) * j / Q; pos.push(px, y, 0); uv.push((px + X) / .05, y / .05); }
+    const px = -X + 2 * X * i / N, h = netHeight(px, X); for (let j = 0; j <= Q; j++) { const y = .02 + (h - .07) * j / Q; pos.push(px, y, 0); uv.push((px + X) / .05, y / .05); }
     tp.push(px, h - .06, .012, px, h, .012, px, h - .06, -.012, px, h, -.012);
     if (i < N) { for (let j = 0; j < Q; j++) { const a = i * (Q + 1) + j, c = a + Q + 1; ix.push(a, c, a + 1, a + 1, c, c + 1); } const b = i * 4; ti.push(b, b + 4, b + 1, b + 1, b + 4, b + 5, b + 2, b + 3, b + 6, b + 3, b + 7, b + 6, b + 1, b + 5, b + 3, b + 3, b + 5, b + 7); }
   }
@@ -194,7 +194,7 @@ function masts(g, x, z) {
   const pole = mat('#3a444b', .5, { metalness: .5 }), lamp = new T.MeshBasicMaterial({ color: new T.Color(3.2, 3.2, 3.3) });
   for (const sx of [-1, 1]) for (const sz of [-1, 0, 1]) { box(g, .22, 12, .22, sx * x, 6, sz * z, pole, false); const h = new T.Group(); h.position.set(sx * x, 12, sz * z); h.lookAt(0, 0, sz * z * .4); g.add(h); box(h, 2.4, 1.1, .12, 0, 0, -.05, pole, false); for (let i = 0; i < 6; i++) box(h, .62, .4, .06, (i % 3 - 1) * .76, i < 3 ? .26 : -.26, .05, lamp, false); }
 }
-export function buildVenue(renderer, id, q, moment = 0) {
+export function buildVenue(renderer, id, q, moment = 0, pair = false) {
   seed = 4242; const c = COURTS.find(k => k.id === id), scene = new T.Scene(), g = new T.Group(); scene.add(g); const big = q > 0;
   const L = LIGHT[c.decor !== 'hall' && MOMENTS[moment] || (c.night ? 'night' : c.sun === 'gold' ? 'gold' : 'day')], night = L === LIGHT.night, dir = new T.Vector3(...L.dir);
   const deep = c.decor === 'stadium' && !night, fill = deep ? 1.7 : 1; if (deep) dir.y = Math.max(dir.y, 27); // high stands: the sun has to come over them
@@ -211,7 +211,7 @@ export function buildVenue(renderer, id, q, moment = 0) {
   const cm = mat('#ffffff', c.surf === 'hard' ? .62 : c.surf === 'indoor' ? .8 : .95, { map: courtTexture(c, big), bumpMap: bump, bumpScale: c.surf === 'clay' ? 1.2 : .6 });
   const ground = new T.Mesh(new T.PlaneGeometry(GW, GL), cm); ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; g.add(ground);
   const around = new T.Mesh(new T.CircleGeometry(170, 40), mat({ garden: '#55803f', park: '#6b8a4c', club: '#6f7f49' }[c.decor] || shade(c.out, .75), 1, ['garden', 'park', 'club'].includes(c.decor) ? { map: grassTexture() } : {})); if (around.material.map) around.material.color.multiplyScalar(1.45); around.rotation.x = -Math.PI / 2; around.position.y = -.03; around.receiveShadow = true; g.add(around);
-  net(g); furniture(g, c, !night && c.decor !== 'hall' && c.decor !== 'park'); let score = null;
+  const post = pair ? COURT.POSTD : COURT.POSTX; net(g, post); furniture(g, c, !night && c.decor !== 'hall' && c.decor !== 'park', post); let score = null;
   const f = big ? 1 : .55, ring = (n, r0, r1, h0, h1) => Array.from({ length: n }, (_, i) => { const a = i / n * 6.283 + rr(-.1, .1), r = rr(r0, r1); return [Math.cos(a) * r, Math.sin(a) * r * 1.15, rr(h0, h1)]; });
   let seats = [];
   if (c.decor === 'stadium') {
