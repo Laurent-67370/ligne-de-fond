@@ -21,7 +21,7 @@ export class Score {
   point(w) {
     const p = this.pts, l = 1 - w; p[w]++;
     if (this.tb) {
-      if (p[w] >= 7 && p[w] - p[l] >= 2) { this.games[w]++; this.server = 1 - this.tbFirst; const s = [...p]; return this.#set(w, s); }
+      if (p[w] >= (this.f.to || 7) && p[w] - p[l] >= 2) { this.games[w]++; this.server = 1 - this.tbFirst; const s = [...p]; return this.#set(w, s); }
       if (this.played % 2 === 1) this.server = 1 - this.server;
       return 'point';
     }
