@@ -34,7 +34,7 @@ export class Athlete {
     const hs = r_.hs; g.scale.setScalar(hs); this.hs = hs;
   }
 
-  /** Fills this.v with the pose of the moment. A stroke is followed exactly; whatever gap there was when it began fades out before contact. */
+  /** Fills this.v with the pose of the moment. A stroke is followed exactly; whatever gap there was when it began fades out before contact (just after it, if the swing began too late to get there). */
   #pose(p, dt, snap) {
     const v = this.v, to = this.to, sw = p.s && p.s.u < .6 ? p.s : null, g = this.g; let act = '', u;
     if (sw) { act = pick(sw.k, sw.ty, sw.v, g); u = sw.u; pose(act, u, [sw.x / this.hs, sw.y / this.hs, sw.z / this.hs], to, g, sw.pw); }
@@ -53,9 +53,9 @@ export class Athlete {
       else if (p.mood < 0) { put('R', [.27, .76, -.1]); put('D', [.12, -.8, -.55]); put('N', [-1, 0, 0]); put('L', [-.27, .78, -.06]); put('two', [0]); put('c', [.02]); put('l', [.3]); }
     }
     to[AT.c] += (g.crouch || 0) * (sw ? .4 : 1) * (p.mood ? 0 : 1);
-    if (snap || act !== this.act || act && u < this.u) { this.u0 = u; for (let i = 0; i < SIZE; i++) this.off[i] = snap ? 0 : v[i] - to[i]; }
+    if (snap || act !== this.act || act && (u < this.u || u - this.u > dt + .05)) { this.u0 = u; for (let i = 0; i < SIZE; i++) this.off[i] = snap ? 0 : v[i] - to[i]; }
     this.act = act; this.u = u;
-    if (act) { const span = this.u0 < 0 ? Math.min(.17, -this.u0 * .85) : .15, k = 1 - ease(clamp((u - this.u0) / Math.max(span, .01), 0, 1)); for (let i = 0; i < SIZE; i++) v[i] = to[i] + this.off[i] * k; }
+    if (act) { const span = this.u0 < 0 ? clamp(-this.u0 * .85, .08, .17) : .15, k = 1 - ease(clamp((u - this.u0) / span, 0, 1)); for (let i = 0; i < SIZE; i++) v[i] = to[i] + this.off[i] * k; }
     else { const k = snap ? 1 : 1 - Math.exp(-dt * (p.mood ? 6 : 13)); for (let i = 0; i < SIZE; i++) v[i] += (to[i] - v[i]) * k; }
     const S = this.s; for (const c of ['R', 'D', 'N', 'L', 'E', 'F']) S[c].fromArray(v, AT[c]); for (const c of ['w', 'c', 'l', 'b', 'h', 'two']) S[c] = v[AT[c]];
     if (sw && act[0] === 's' && act !== 'smash') S.h *= 1 + clamp(sw.y / this.hs - 2.79, 0, .45) * 3.6; // leap as high as the ball asks
