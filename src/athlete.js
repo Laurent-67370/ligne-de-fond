@@ -26,7 +26,7 @@ export class Athlete {
     const st = new T.Mesh(new T.CircleGeometry(.127, 24), new T.MeshBasicMaterial({ map: new T.CanvasTexture(cv), transparent: true, side: T.DoubleSide, opacity: .7, depthWrite: false }));
     st.scale.set(.98, 1.27, 1); st.position.y = .485; r.add(st);
     // Smoothed state
-    this.g = d.g || {}; this.time = d.id.length * 7; this.tired = 0; this.bp = 0; this.sway = 0; this.grin = 0;
+    this.g = d.g || {}; this.time = d.id.length * 7; this.tired = 0; this.sweat = 0; this.bp = 0; this.sway = 0; this.grin = 0;
     this.v = Float32Array.from(REST); this.to = new Float32Array(SIZE); this.off = new Float32Array(SIZE); this.act = ''; this.u0 = 0; this.step = [V(), V()];
     this.s = { R: V(), D: V(), L: V(), N: V(), hip: 0, run: 0, look: V(0, 1, -10), vx: 0, vz: 0, ph: 0, cyc: 0 };
     this.lock = [0, 1].map(() => ({ on: false, go: false, x: 0, z: 0, wx: 0, wz: 0, h: 0 })); this.gw = [1, 0, 0, 0]; this.st = new Float32Array(CURVES.length); Object.assign(this.s, { ax: 0, az: 0, lvx: 0, lvz: 0 });
@@ -81,7 +81,7 @@ export class Athlete {
     const cyc = S.cyc, leg = r.th + r.shn, amp = clamp(v / .7, 0, 1), big = amp * mix(1, clamp(v / 3.3, .3, 1.15), gw[0]), W_ = strideAt(cyc / (2 * Math.PI), gw, this.st), calm = p.s ? .35 : 1 - p.prep * .5, hop = (p.split > 0 && p.split < .3 && v < 2 && !p.s) ? Math.sin(p.split / .3 * Math.PI) * .07 : 0;
     // Life: breathing that quickens with the effort, weight moving from foot to foot while waiting
     this.time += dt < .2 ? dt : 0; this.tired += ((p.s ? 1 : run * .9) - this.tired) * (1 - Math.exp(-dt * (p.s || run > this.tired ? .5 : .09)));
-    this.bp += dt * (1.5 + this.tired * 3.6); const breath = Math.sin(this.bp), deep = .5 + this.tired * 1.1;
+    this.bp += dt * (1.5 + this.tired * 3.6); this.sweat = Math.min(1, this.sweat + (dt < .2 ? dt * this.tired / 150 : 0)); r.skin.roughness = .5 - .17 * this.sweat; const breath = Math.sin(this.bp), deep = .5 + this.tired * 1.1;
     const idle = v < .5 && p.prep < .1 && !p.s && p.toss === -2 && !p.mood ? 1 : 0; this.sway += (idle * (this.g.sway || 1) - this.sway) * ks; const wt = Math.sin(this.time * (2.1 + (this.g.sway || 1) * .9)), sway = this.sway;
     // Leaning into a start and against a stop
     if (!snap) { const ka = 1 - Math.exp(-dt * 9); S.ax += (clamp((vx - S.lvx) / dt, -11, 11) - S.ax) * ka; S.az += (clamp((vz - S.lvz) / dt, -11, 11) - S.az) * ka; } S.lvx = vx; S.lvz = vz;

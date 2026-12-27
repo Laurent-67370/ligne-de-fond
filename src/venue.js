@@ -1,5 +1,7 @@
 // Courts and their surroundings, generated here, except the spectators' photographs.
 import * as T from '../vendor/three.module.min.js';
+import { joinStill } from './lean.js';
+import { supple, NET } from './touch.js';
 import { COURT, netHeight } from './physics.js';
 import { COURTS } from './data.js';
 import { furniture, panels, paintName, bigScreens, halos } from './props.js';
@@ -40,15 +42,15 @@ function courtTexture(c, big) {
 
 function net(g) {
   const [cv, x] = canvas(64, 64); x.strokeStyle = 'rgba(18,22,24,.95)'; x.lineWidth = 7; x.strokeRect(0, 0, 64, 64);
-  const t = tex(cv); t.wrapS = t.wrapT = T.RepeatWrapping; const X = COURT.POSTX, N = 40, pos = [], uv = [], ix = [], tp = [], ti = [];
+  const t = tex(cv); t.wrapS = t.wrapT = T.RepeatWrapping; const X = COURT.POSTX, N = 72, Q = 7, pos = [], uv = [], ix = [], tp = [], ti = [];
   for (let i = 0; i <= N; i++) {
-    const px = -X + 2 * X * i / N, h = netHeight(px); pos.push(px, .02, 0, px, h - .05, 0); uv.push((px + X) / .05, 0, (px + X) / .05, h / .05);
+    const px = -X + 2 * X * i / N, h = netHeight(px); for (let j = 0; j <= Q; j++) { const y = .02 + (h - .07) * j / Q; pos.push(px, y, 0); uv.push((px + X) / .05, y / .05); }
     tp.push(px, h - .06, .012, px, h, .012, px, h - .06, -.012, px, h, -.012);
-    if (i < N) { const a = i * 2; ix.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); const b = i * 4; ti.push(b, b + 4, b + 1, b + 1, b + 4, b + 5, b + 2, b + 3, b + 6, b + 3, b + 7, b + 6, b + 1, b + 5, b + 3, b + 3, b + 5, b + 7); }
+    if (i < N) { for (let j = 0; j < Q; j++) { const a = i * (Q + 1) + j, c = a + Q + 1; ix.push(a, c, a + 1, a + 1, c, c + 1); } const b = i * 4; ti.push(b, b + 4, b + 1, b + 1, b + 4, b + 5, b + 2, b + 3, b + 6, b + 3, b + 7, b + 6, b + 1, b + 5, b + 3, b + 3, b + 5, b + 7); }
   }
   const mk = (p, i, u) => { const q = new T.BufferGeometry(); q.setAttribute('position', new T.Float32BufferAttribute(p, 3)); if (u) q.setAttribute('uv', new T.Float32BufferAttribute(u, 2)); q.setIndex(i); q.computeVertexNormals(); return q; };
-  g.add(new T.Mesh(mk(pos, ix, uv), new T.MeshBasicMaterial({ map: t, transparent: true, side: T.DoubleSide, opacity: .8, depthWrite: false })));
-  const tape = new T.Mesh(mk(tp, ti), mat('#ffffff', .7, { side: T.DoubleSide })); tape.castShadow = true; g.add(tape);
+  g.add(new T.Mesh(mk(pos, ix, uv), supple(new T.MeshBasicMaterial({ map: t, transparent: true, side: T.DoubleSide, opacity: .8, depthWrite: false }), false)));
+  const tape = new T.Mesh(mk(tp, ti), supple(mat('#ffffff', .7, { side: T.DoubleSide }), true)); tape.castShadow = true; g.add(tape);
   const strap = new T.Mesh(new T.BoxGeometry(.05, COURT.NET, .02), mat('#ffffff')); strap.position.y = COURT.NET / 2; g.add(strap);
   for (const s of [-1, 1]) { const p = new T.Mesh(new T.CylinderGeometry(.045, .05, 1.12, 12), mat('#20332c', .4, { metalness: .4 })); p.position.set(s * X, .56, 0); p.castShadow = true; g.add(p); }
 }
@@ -77,11 +79,11 @@ void main(){
 #include <common>
 #include <fog_pars_fragment>
 void main(){
-  vec4 t = texture2D(map, vU); if (t.a < .36) discard;
+  vec4 t = texture2D(map, vU); float cov = clamp((t.a - .36) / max(fwidth(t.a), .001) + .5, 0., 1.); if (cov < .02) discard;
   // Soft outlines have a shirt's alpha too: a pixel touching a fully opaque one is not shirt.
   vec2 e = max(fwidth(vU), vec2(1. / 2016., 1. / 2304.)); float hi = max(t.a, max(texture2D(map, vU - vec2(0., e.y)).a, max(texture2D(map, vU + vec2(e.x, 0.)).a, texture2D(map, vU - vec2(e.x, 0.)).a)));
   float shirt = 1. - smoothstep(.68, .92, hi); vec3 k = mix(t.rgb, t.rgb * vC * 1.35, shirt);
-  gl_FragColor = vec4(k * uL * mix(.55, 1., smoothstep(0., .5, vH)), 1.);
+  gl_FragColor = vec4(k * uL * mix(.55, 1., smoothstep(0., .5, vH)), cov);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
   #include <fog_fragment>
@@ -95,7 +97,7 @@ function crowd(g, seats, light) {
     P.set([x - fz * j - fx * .06, y, z + fx * j - fz * .06], i * 3); A.set([who, rnd(), o ? 1 : rr(.95, 1.04), o ? 0 : 1], i * 4); F.set([fx, fz], i * 2); c.set(o ? o.col : pal[rnd() * pal.length | 0]).multiplyScalar(o ? 1 : rr(.7, 1)); C.set([c.r, c.g, c.b], i * 3); });
   for (const [k, a, d] of [['iP', P, 3], ['iA', A, 4], ['iC', C, 3], ['iF', F, 2]]) G.setAttribute(k, new T.InstancedBufferAttribute(a, d));
   const u = T.UniformsUtils.merge([T.UniformsLib.fog, { uL: { value: new T.Color(light) } }]); Object.assign(u, { map: { value: people }, uC: CH.cheer, uT: CH.time, uB: CH.ball });
-  const m = new T.Mesh(G, new T.ShaderMaterial({ uniforms: u, vertexShader: CROWD_VS, fragmentShader: CROWD_FS, fog: true, side: T.DoubleSide })); m.frustumCulled = false; g.add(m);
+  const m = new T.Mesh(G, new T.ShaderMaterial({ uniforms: u, vertexShader: CROWD_VS, fragmentShader: CROWD_FS, fog: true, alphaToCoverage: true, side: T.DoubleSide })); m.frustumCulled = false; g.add(m);
 }
 // A straight stand facing the court. dir: 'x+','x-','z+','z-' = the side it stands on.
 function stand(g, dir, dist, len, rows, o = {}) {
@@ -146,7 +148,7 @@ function treeShape(kind, cards) {
 function barkTexture() { const [cv, x] = canvas(64, 128); x.fillStyle = '#8d8478'; x.fillRect(0, 0, 64, 128); for (let i = 0; i < 260; i++) { x.fillStyle = rnd() < .5 ? 'rgba(40,30,22,.35)' : 'rgba(215,205,190,.22)'; x.fillRect(rnd() * 64, rnd() * 128, rr(1, 3), rr(6, 26)); } const t = tex(cv); t.wrapS = t.wrapT = T.RepeatWrapping; t.repeat.set(2, 4); return t; }
 function trees(g, spots, tone = '#3f6b34', kind = 'round') {
   const M = new T.Matrix4(), q = new T.Quaternion(), Y = new T.Vector3(0, 1, 0), c = new T.Color(), dry = new T.Color('#a8a03a'), V = kind === 'poplar' ? 2 : 3, bark = barkTexture();
-  const lm = mat('#ffffff', .9, { map: leafTexture(), alphaTest: .42, side: T.DoubleSide, vertexColors: true });
+  const lm = mat('#ffffff', .9, { map: leafTexture(), alphaTest: .42, alphaToCoverage: true, side: T.DoubleSide, vertexColors: true });
   lm.onBeforeCompile = s => { s.uniforms.uT = CH.time; s.vertexShader = 'uniform float uT;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nfloat ph = instanceMatrix[3][0] + instanceMatrix[3][2]; transformed.xz += vec2(sin(uT * 1.1 + ph + position.y * 6.), cos(uT * .9 + ph + position.x * 9.)) * .0045 * smoothstep(.25, 1., position.y);');
     s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(vNormal);').replace('#include <opaque_fragment>', 'outgoingLight += diffuseColor.rgb * vec3(.17, .19, .12); // light through the leaves\n#include <opaque_fragment>'); };
   for (let k = 0; k < V; k++) { const mine = spots.filter((_, i) => i % V === k); if (!mine.length) continue; const [lg, wg] = treeShape(kind, kind === 'poplar' ? 240 : 210), leaf = new T.InstancedMesh(lg, lm, mine.length), wood = new T.InstancedMesh(wg, mat('#7a6552', 1, { map: bark }), mine.length);
@@ -174,7 +176,7 @@ function sky(scene, top, mid, low, sunDir, mode) {
     void main(){vec3 v=normalize(d);float y=max(v.y,0.);vec3 k=mix(c,b,smoothstep(0.,.22,y));k=mix(k,a,smoothstep(.15,.8,y));
     ${mode === 'stars' ? `vec2 p=vec2(atan(v.z,v.x)*60.,v.y*95.);vec2 i=floor(p);float q=h(i);vec2 o=fract(p)-.5-(vec2(h(i+3.),h(i+7.))-.5)*.6;k+=vec3(.8,.87,1.)*step(.965,q)*smoothstep(.13,.0,length(o))*smoothstep(.05,.3,y)*(q-.95)*24.;` : mode === 'clouds' ? `vec2 p=v.xz/(y+.16)*1.3;float q=n(p)*.5+n(p*2.3)*.3+n(p*4.9)*.2;k*=mix(.74,1.16,smoothstep(.25,.8,q)*smoothstep(0.,.2,y)+.36*(1.-smoothstep(0.,.2,y)));` : `vec2 p=v.xz/(y+.12)*1.6;float q=n(p)*.55+n(p*2.1)*.28+n(p*4.3)*.17;k=mix(k,vec3(1.),smoothstep(.5,.85,q)*.6*smoothstep(.02,.25,y));k+=vec3(1.,.85,.6)*pow(max(dot(v,s),0.),200.)*1.5+vec3(1.,.7,.4)*pow(max(dot(v,s),0.),8.)*.18;`}
     gl_FragColor=vec4(k,1.);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}` });
-  const o = new T.Mesh(new T.SphereGeometry(180, 32, 20), m); o.frustumCulled = false; scene.add(o); return o;
+  const o = new T.Mesh(new T.SphereGeometry(180, 32, 20), m); o.frustumCulled = false; o.renderOrder = 5; scene.add(o); return o; // last: most of it is hidden
 }
 
 // The light of the moment. dir: towards the sun; sky: zenith, middle, horizon; mode: what the sky shows; people, glow: light on the spectators and on the dust.
@@ -253,6 +255,7 @@ export function buildVenue(renderer, id, q, moment = 0) {
   const people = seats.length; seats.push([7.32, 1.5, 0, -1, 0, { who: 6, col: '#22314d' }]); // the umpire, on the high chair
   crowd(g, seats, c.decor === 'hall' ? '#c9ccd0' : L.people);
   if (L.fog) scene.fog = new T.Fog(...L.fog); else if (c.decor !== 'stadium' && c.decor !== 'hall') scene.fog = new T.Fog('#121b30', 40, 150);
+  joinStill(g); NET.air.value = c.decor === 'hall' || c.decor === 'stadium' ? 0 : .007;
   return { scene, court: c, sun, light: c.decor === 'hall' ? '#c9ccd0' : L.people, glow: L.glow, score, indoor: c.decor === 'hall', people,
     tick(t, cheer, ball) { if (ball) CH.ball.value.lerp(ball, .16); CH.time.value = t; CH.cheer.value += (cheer - CH.cheer.value) * .06; },
     dispose() { scene.traverse(o => { o.geometry?.dispose(); if (o.dispose && o.isInstancedMesh) o.dispose(); for (const m of [].concat(o.material || [])) { if (m.map !== leafT) m.map?.dispose(); m.bumpMap?.dispose(); m.emissiveMap?.dispose(); m.dispose(); } }); scene.environment?.dispose(); sun.shadow.map?.dispose(); } };

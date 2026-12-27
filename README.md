@@ -96,6 +96,12 @@ Calculs dans `src/camera.js`, contrôle avec `node tools/camera.mjs <dossier>`.
 - **Musique des menus** (`src/audio.js`) : composée à la volée, muette pendant les matchs.
 - Contrôle : `node tools/tv.mjs <dossier> [sky|life|tv]`.
 
+## Fluidité et détails physiques
+
+- `src/lean.js` : silhouettes simplifiées pour les ombres et le joueur éloigné, décor fixe réuni en quelques objets, cadence (60 images par seconde sur un écran à 120 Hz, finesse d'image qui s'adapte et se retient dans `cfg.res`).
+- `src/touch.js` : balle en feutre qui tourne avec son effet, filet souple (`hitNet`), filé de la raquette. Les appuis et les empreintes sont dans `src/alive.js`.
+- `node tools/touch.mjs <dossier>` vérifie et photographie tout cela.
+
 ## Habillage
 
 - Police Barlow Condensed (`assets/fonts/`, licence OFL jointe), chargée avant la construction des courts car elle sert aussi aux panneaux.
