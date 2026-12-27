@@ -21,7 +21,7 @@ function parasol(k, x, y, z, r, col, trim) {
   for (const [a, b, c, cc] of tri) { const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute([...a, ...b, ...c], 3)); g.setIndex([0, 1, 2]); g.computeVertexNormals(); k.add(g, cc, x, y, z); }
 }
 /** The chair and the two benches stand at x = 7.2, next to the net. */
-export function furniture(g, c, shade) {
+export function furniture(g, c, shade, post = COURT.POSTX) {
   const k = new Kit(), s = 7.2, w = '#eceae2', st = '#3b464c', main = c.trim[0], sec = c.trim[1];
   // the high chair: four splayed legs, steps behind, footrest, seat, arms, a small desk
   for (const z of [-1, 1]) { k.box(.055, 2, .055, w, s - .36, .98, z * .4, z * .06, 0, -.09); k.box(.055, 2.02, .055, w, s + .42, .98, z * .4, z * .06, 0, .1); k.box(.76, .045, .045, w, s + .03, .55, z * .43); k.box(.6, .05, .06, st, s + .08, 2.16, z * .37); k.box(.045, .3, .045, st, s - .2, 2.03, z * .37); }
@@ -40,7 +40,7 @@ export function furniture(g, c, shade) {
   }
   // television cameras in the far corners
   if (c.decor !== 'park') for (const e of [-1, 1]) for (const f of [-1, 1]) { const x = e * 8.7, z = f * 17.2, a = Math.atan2(-x, -z), u = Math.sin(a), v = Math.cos(a); for (let i = 0; i < 3; i++) { const t = a + i * 2.094; k.rod(.018, 1.35, st, x + Math.sin(t) * .24, .64, z + Math.cos(t) * .24, -Math.cos(t) * .36, 0, Math.sin(t) * .36); } k.box(.2, .24, .46, '#22272c', x, 1.42, z, 0, a, 0).box(.13, .13, .26, '#0f1214', x + u * .34, 1.42, z + v * .34, 0, a, 0).box(.05, .1, .16, '#c9382c', x - u * .1, 1.6, z - v * .1, 0, a, 0); }
-  for (const e of [-1, 1]) { k.rod(.062, .05, '#cfd4d2', e * COURT.POSTX, 1.135, 0); k.box(.16, .03, .16, '#20332c', e * COURT.POSTX, .015, 0); k.box(.06, .1, .07, '#cfd4d2', e * (COURT.POSTX + .06), .78, 0); }
+  for (const e of [-1, 1]) { k.rod(.062, .05, '#cfd4d2', e * post, 1.135, 0); k.box(.16, .03, .16, '#20332c', e * post, .015, 0); k.box(.06, .1, .07, '#cfd4d2', e * (post + .06), .78, 0); }
   g.add(k.mesh());
 }
 

@@ -14,6 +14,8 @@ code, joueurs, courts et sons sont générés par le code de ce dossier.
 - **6 caméras de jeu**, replay avec 11 caméras et ralenti, **Close Call** sur les balles limites.
 - **4 niveaux**, frappe simple ou au timing, placement assisté ou manuel.
 
+**Double** : `Match` accepte quatre joueurs. 0 et 2 jouent ensemble contre 1 et 3 ; score et statistiques vont par équipe. `taker` désigne le seul joueur qui prend la balle. En ligne, le téléphone de l'hôte joue aussi les deux ordinateurs.
+
 Simplification : les joueurs ne changent pas de côté, le vôtre reste toujours en bas de l'écran.
 
 ## Commandes
@@ -50,6 +52,8 @@ Dans un navigateur : `python3 -m http.server` dans ce dossier, puis `http://loca
 - `src/ui.js` : éléments des menus (barre d'onglets, vignettes, réglages, scène du joueur). `node tools/thumbs.mjs <dossier>` refait les vignettes de `assets/ui/`.
 - Jeu en ligne : `src/duel.js` synchronise les deux moitiés du match (chaque téléphone reste maître de son joueur, la balle envoyée est un peu ralentie pour cacher le trajet du réseau), `src/net.js` relie les téléphones (WebRTC, rendez-vous et relais du service public PeerJS). Si le format des messages change, augmenter `PROTO` dans `src/main.js`.
 - `node tools/net.mjs` : joue des matchs entiers sur de mauvais réseaux simulés et vérifie que les deux côtés sont d'accord.
+- `node tools/double.mjs` : matchs de double sans écran (tour de service, équilibre, longueur des échanges). `node tools/quatre.mjs <dossier>` : un double entier à l'écran.
+- `node tools/equipe.mjs <dossier>` : deux copies reliées jouent dans la même équipe contre l'ordinateur.
 - `node tools/duo.mjs <dossier>` : deux vraies copies du jeu se rejoignent par code et jouent (demande `npm i --no-save peer`).
 - `node tools/friends.mjs <dossier>` : deux copies qui se sont déjà rencontrées s'invitent sans code (acceptée, refusée, annulée, absent, occupé).
 - `node tools/view.mjs <dossier> [caméra]` : taille des joueurs à l'écran, et vérifie qu'ils restent dans l'image sur chaque court.

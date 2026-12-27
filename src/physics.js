@@ -1,7 +1,7 @@
 // Ball flight, bounce, net, and the solver that turns "land there" into a launch.
 // Axes: x across the court, y up, z along it. Units: metres, seconds, radians.
 export const R = 0.0335;
-export const COURT = { L: 11.885, W: 4.115, WD: 5.485, S: 6.40, NET: 0.914, POST: 1.07, POSTX: 5.03 };
+export const COURT = { L: 11.885, W: 4.115, WD: 5.485, S: 6.40, NET: 0.914, POST: 1.07, POSTX: 5.03, POSTD: 6.4 };
 export const DT = 1 / 120;
 const G = 9.81, KD = 0.0202, KL = 0.0368, ALPHA = 0.55;
 
@@ -12,7 +12,8 @@ export const SURFACES = {
   indoor: { e: 0.73, mu: 0.52, name: 'Moquette rapide' },
 };
 
-export const netHeight = x => COURT.NET + (COURT.POST - COURT.NET) * Math.min(1, Math.abs(x) / COURT.POSTX);
+// The posts of a double stand further out: surf.post
+export const netHeight = (x, post = COURT.POSTX) => COURT.NET + (COURT.POST - COURT.NET) * Math.min(1, Math.abs(x) / post);
 
 export const newBall = () => ({ x: 0, y: 1, z: 0, vx: 0, vy: 0, vz: 0, wx: 0, wy: 0, wz: 0 });
 
@@ -30,8 +31,8 @@ export function stepBall(b, surf, dt = DT) {
   const z0 = b.z;
   b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt;
   let ev = null;
-  if (z0 * b.z <= 0 && z0 !== 0 && Math.abs(b.x) < COURT.POSTX) {
-    const h = netHeight(b.x) + R;
+  if (z0 * b.z <= 0 && z0 !== 0 && Math.abs(b.x) < (surf.post || COURT.POSTX)) {
+    const h = netHeight(b.x, surf.post) + R;
     if (b.y < h - 0.07) {
       b.z = Math.sign(z0) * 0.06; b.vz *= -0.08; b.vx *= 0.25; b.vy *= 0.3; b.wx = b.wy = b.wz = 0; ev = 'net';
     } else if (b.y < h) {
