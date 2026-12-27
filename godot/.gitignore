@@ -1,0 +1,10 @@
+.godot/
+*.import
+*.uid
+decor_*.png
+joueur_*.png
+# Exported from the game by tools/godot/export.mjs
+*.glb
+scene.json
+foule.webp
+icon.svg
