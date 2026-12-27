@@ -198,7 +198,7 @@ function nextPoint() {
 function lerpSnap(t) {
   const n = rec.length - 1; if (n < 1) return rec[0]; let i = clamp(Math.floor((t - rec[0].t) * 60), 0, n - 1); while (i > 0 && rec[i].t > t) i--; while (i < n - 1 && rec[i + 1].t < t) i++;
   const a = rec[i], b = rec[i + 1], k = clamp((t - a.t) / (b.t - a.t || 1), 0, 1), far = Math.hypot(a.b[0] - b.b[0], a.b[2] - b.b[2]) > 3;
-  return { t, w: b.w, b: far ? a.b : a.b.map((v, j) => mix(v, b.b[j], k)), p: a.p.map((p, j) => { const q = b.p[j], o = { ...p }; for (const f of ['x', 'z', 'vx', 'vz', 'ph', 'prep', 'split']) o[f] = mix(p[f], q[f], k); if (p.toss >= 0 && q.toss >= 0) o.toss = mix(p.toss, q.toss, k); if (p.s && q.s && p.s.k === q.s.k) o.s = { ...q.s, u: mix(p.s.u, q.s.u, k) }; return o; }) };
+  return { t, w: b.w, b: far ? a.b : a.b.map((v, j) => mix(v, b.b[j], k)), p: a.p.map((p, j) => { const q = b.p[j], o = { ...p }; if (p.due != null && q.due != null) o.due = mix(p.due, q.due, k); for (const f of ['x', 'z', 'vx', 'vz', 'ph', 'prep', 'split']) o[f] = mix(p[f], q[f], k); if (p.toss >= 0 && q.toss >= 0) o.toss = mix(p.toss, q.toss, k); if (p.s && q.s && p.s.k === q.s.k) o.s = { ...q.s, u: mix(p.s.u, q.s.u, k) }; return o; }) };
 }
 function openReplay(slow) {
   if (!human() || M.phase !== 'over' || rec.length < 20) return; if (tv) tv.slow = false; mode = 'replay'; const t1 = rec.at(-1).t; let t0 = rec[0].t; const hitT = rec.findIndex(s => s.p.some(p => p.toss >= 0)); if (hitT > 0) t0 = rec[hitT].t; if (slow) t0 = Math.max(t0, t1 - 4);
@@ -328,7 +328,7 @@ function tickShow(s, dt) {
   if (!D) { if ((idleT += dt) > 7 && tab === 'home') showStroke(false); return; }
   const was = D.u, q = s.p[D.i], g = D.i ? -1 : 1, sv = D.k === 'serve'; D.u += dt; const u = D.u; if (u > 1.1) { demoS = null; return; }
   if (was < 0 && u >= 0 && D.loud) { snd.hit(.7, D.ty, 0, false); buzz(20); cheer = .35; snd.applause(.25); }
-  q.h = D.k === 'bh' ? -1 : 1; q.ty = D.ty; q.prep = sv ? 0 : u < 0 ? clamp((u + .7) / .28, 0, 1) : 0; q.split = 9; q.toss = sv && u < 0 ? (u < -.98 ? -1 : u + .98) : -2; q.s = u > -.2 && u < .6 ? { k: D.k, u, x: D.x, y: D.y, z: D.z, ty: D.ty, v: false, pw: .7 } : null;
+  q.h = D.k === 'bh' ? -1 : 1; q.ty = D.ty; q.due = sv || u > 0 ? null : -u; q.prep = sv ? 0 : u < 0 ? clamp((u + .7) / .28, 0, 1) : 0; q.split = 9; q.toss = sv && u < 0 ? (u < -.98 ? -1 : u + .98) : -2; q.s = u > -.2 && u < .6 ? { k: D.k, u, x: D.x, y: D.y, z: D.z, ty: D.ty, v: false, pw: .7 } : null;
   const t = u + .98, L = u >= 0 ? [D.x - u * 3, D.y + u * (sv ? -1 : 3.4) - 4.9 * u * u, D.z - u * 26] : sv ? [mix(-.25, D.x, t / .98), 1.15 + 6.4 * t - 4.9 * t * t, mix(-.45, D.z, t / .98)] : [D.x + u * .6, Math.max(.05, D.y - u * 1.1 + 4.9 * u * u * (u < -.35 ? -.2 : -.45)), D.z + u * 11];
   if (!sv || t > 0) { s.b = [q.x + g * L[0], Math.max(.05, L[1]), q.z + g * L[2]]; ballM.visible = u < .55; trail.visible = u > 0 && u < .5; }
 }

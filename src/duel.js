@@ -25,12 +25,12 @@ export class Duel {
 
   packet() {
     const M = this.M, s = M.snap().p[0], p = POSE.map(k => r4(s[k])), w = s.s;
-    return { m: this.id, t: M.t, o: r4(this.off), h: this.hold, rd: this.ready, a: this.got, p, ty: s.ty, w: w && [w.k, r4(w.u), r4(w.x), r4(w.y), r4(w.z), w.ty, w.v ? 1 : 0, r4(w.pw)], n: M.rally, bt: M.phase === 'rally' && M.last === 1 ? r4(M.t - M.pathT) : null, e: this.out };
+    return { m: this.id, t: M.t, o: r4(this.off), du: s.due === null ? null : r4(s.due), h: this.hold, rd: this.ready, a: this.got, p, ty: s.ty, w: w && [w.k, r4(w.u), r4(w.x), r4(w.y), r4(w.z), w.ty, w.v ? 1 : 0, r4(w.pw)], n: M.rally, bt: M.phase === 'rally' && M.last === 1 ? r4(M.t - M.pathT) : null, e: this.out };
   }
   /** What the other phone sent. Anything malformed throws before it can touch the match. */
   receive(k, now) {
     if (k.m !== this.id) return; const t = num(k.t), M = this.M, moved = t > this.farT;
-    const v = k.p.map(num), q = { t, n: num(k.n), bt: k.bt === null ? null : num(k.bt), ty: k.ty && one(TYPES, k.ty), s: k.w && { k: one([...KINDS], k.w[0]), u: num(k.w[1]), x: num(k.w[2]), y: num(k.w[3]), z: num(k.w[4]), ty: k.w[5] && one(TYPES, k.w[5]), v: !!k.w[6], pw: num(k.w[7]) } };
+    const v = k.p.map(num), q = { t, due: k.du == null ? null : num(k.du), n: num(k.n), bt: k.bt === null ? null : num(k.bt), ty: k.ty && one(TYPES, k.ty), s: k.w && { k: one([...KINDS], k.w[0]), u: num(k.w[1]), x: num(k.w[2]), y: num(k.w[3]), z: num(k.w[4]), ty: k.w[5] && one(TYPES, k.w[5]), v: !!k.w[6], pw: num(k.w[7]) } };
     if (v.length !== POSE.length) throw new Error('paquet'); POSE.forEach((n, i) => { q[n] = v[i]; }); q.x = clamp(-q.x, -12, 12); q.z = clamp(-q.z, -20, 20); q.vx *= -1; q.vz *= -1;
     for (const [n, ts, kind, d] of k.e) if (n === this.got + 1) { this.inbox.push({ t: num(ts), kind, d: kind === 'hit' ? { b: d.b.map(num), type: one(TYPES, d.type), kind: one(KINDS, d.kind), speed: num(d.speed) } : { kind: one(ENDS, kind === 'end' && d.kind), w: d.kind === 'point' ? one([0, 1], d.w) : undefined, why: d.why && one(WHYS, d.why), n: num(d.n), mk: d.mk && { x: num(d.mk.x), z: num(d.mk.z), ok: !!d.mk.ok, m: num(d.mk.m) }, st: [0, 1].map(i => Object.fromEntries(STATS.map(s => [s, num(d.st[i][s])]))) } }); this.got = n; }
     const a = num(k.a); this.out = this.out.filter(e => e[0] > a); this.farReady = Math.max(this.farReady, num(k.rd)); this.heard = now;
@@ -47,7 +47,7 @@ export class Duel {
   #pose() {
     const P = this.poses, t = this.rt; if (!P.length) return; while (P.length > 2 && P[1].t <= t) P.shift();
     const a = P[0], b = P[1], d = Math.max(0, t - a.t), q = { ...a }; if (b && t > a.t && Math.hypot(a.x - b.x, a.z - b.z) < 2) { const k = clamp(d / (b.t - a.t), 0, 1); for (const f of ['x', 'z', 'vx', 'vz', 'ph', 'prep']) q[f] = mix(a[f], b[f], k); } else if (!b) { const e = Math.min(d, .12); q.x += q.vx * e; q.z += q.vz * e; }
-    q.split += d; if (q.toss >= 0) q.toss += d; if (q.s) q.s = { ...q.s, u: q.s.u + d }; if (q.s?.u > .6) q.s = null;
+    q.split += d; if (q.due !== null) q.due -= d; if (q.toss >= 0) q.toss += d; if (q.s) q.s = { ...q.s, u: q.s.u + d }; if (q.s?.u > .6) q.s = null;
     this.M.farPose(q); this.M.farAge = a.bt !== null && a.n === this.M.rally ? a.bt + d : this.M.t - this.M.pathT - this.off - this.farOff;
   }
   step() {

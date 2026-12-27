@@ -39,7 +39,10 @@ export class Athlete {
     const v = this.v, to = this.to, sw = p.s && p.s.u < .6 ? p.s : null, g = this.g; let act = '', u;
     if (sw) { act = pick(sw.k, sw.ty, sw.v, g); u = sw.u; pose(act, u, [sw.x / this.hs, sw.y / this.hs, sw.z / this.hs], to, g, sw.pw); }
     else if (p.toss > -2) { u = Math.max(p.toss, 0) - .98; const n = pick('serve', 0, 0, g); if (p.toss >= 0) act = n; pose(n, u, null, to, g); }
-    else if (p.prep > 0) pose(pick(p.h === 2 ? 'smash' : p.h < 0 ? 'bh' : 'fh', p.ty, Math.abs(p.z) < 6, g), -.6 + .4 * p.prep, null, to, g);
+    else if (p.prep > 0) { // racquet back, and waiting; a groundstroke drops its racquet a little before the swing itself
+      const n = pick(p.h === 2 ? 'smash' : p.h < 0 ? 'bh' : 'fh', p.ty, Math.abs(p.z) < 6, g), early = n !== 'smash' && !n.endsWith('vol'), hold = early ? .31 : .2, wait = -.6 + (.6 - hold) * p.prep, go = early && p.due != null ? Math.min(-.2, -p.due) : -9;
+      if (go > wait) { act = n; u = go; } pose(n, Math.max(wait, go), null, to, g);
+    }
     else {
       to.set(REST); const put = (c, a) => to.set(a, AT[c]);
       if (p.mood === 2) { put('R', [.17, 1.84, -.2]); put('D', [0, 1, 0]); put('N', [0, 0, -1]); put('L', [-.17, 1.84, -.2]); put('two', [0]); put('c', [.0]); put('l', [-.05]); } // the cup, over the head

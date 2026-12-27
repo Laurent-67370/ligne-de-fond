@@ -239,7 +239,7 @@ export class Match {
     if (!trig) return;
     const h = (c.x - p.x) * p.side, reach = c.y > 1.85 ? 'smash' : h >= 0 ? 'fh' : 'bh';
     p.swing = this.#swing(reach, Math.max(c.at, this.t + .03), h, c.y, (c.z - p.z) * p.side);
-    p.swing.arm = a; p.swing.b0 = c.b === 0;
+    p.swing.arm = a; p.swing.b0 = c.b === 0; p.swing.at = [c.x, c.z];
     a.timing = p.ai ? 0 : auto ? clamp((a.t - due) / LEAD, 0, 1) * .7 : clamp((Math.abs((a.released ? a.rel : c.at) - due) - .06) / .28, 0, 1);
     if (!a.released) a.power = p.ai ? a.power : clamp((this.t + .1 - a.t) / .75, .12, 1);
   }
@@ -249,7 +249,7 @@ export class Match {
   }
 
   #strike(p) {
-    const b = this.ball, s = p.swing, a = s.arm; s.done = true;
+    const b = this.ball, s = p.swing, a = s.arm; [s.bx, s.bz] = this.#reach(p); s.done = true; // a miss swings where the ball was expected
     const lat = Math.abs(b.x - p.x), dz = Math.abs(b.z - p.z), dist = Math.hypot(lat, Math.max(0, dz - .45));
     if (!this.#incoming(p) || this.bounces >= 2 || dist > 1.6 || b.y > 2.95) { p.arm = null; this.on('whiff', { who: p.i }); return; }
     s.bx = (b.x - p.x) * p.side; s.by = b.y; s.bz = (b.z - p.z) * p.side;
@@ -390,10 +390,17 @@ export class Match {
   }
 
   #mood(p) { return this.phase === 'over' && this.end?.kind === 'point' ? (this.end.w === p.i ? 1 : -1) : 0; }
+  // For the eyes only: seconds before the ball gets there, so that the backswing leaves in time
+  #due(p) { const c = p.prep > 0 && !p.swing && this.phase === 'rally' && this.last !== p.i ? this.#contact(p) : null; return c ? c.at - this.t : null; }
+  // Where the ball will be from the player at contact: they keep moving during the swing (for the eyes only)
+  #reach(p) {
+    const s = p.swing; if (s.done || !s.at) return [s.bx, s.bz]; const n = Math.max(0, s.tc - this.t), to = p.plan && (p.ai || p.arm) ? p.plan : null, k = 1 - Math.exp(-7 * n), m = p.max * n;
+    const go = (at, v, goal) => at + (to ? clamp((goal - at) * k, -m, m) : v * n); return [(s.at[0] - go(p.x, p.vx, to?.x)) * p.side, (s.at[1] - go(p.z, p.vz, to?.z)) * p.side];
+  }
   snap() {
     const b = this.ball, F = this.fix;
-    return { t: this.t, w: [b.wx, b.wy, b.wz], b: [b.x + F[0], b.y + F[1], b.z + F[2]], p: this.p.map(p => p.rs ? { ...p.rs, mood: this.#mood(p) } : ({ x: p.x, z: p.z, vx: p.vx, vz: p.vz, ph: p.ph, prep: p.prep, ty: p.arm?.type, mood: this.#mood(p),
+    return { t: this.t, w: [b.wx, b.wy, b.wz], b: [b.x + F[0], b.y + F[1], b.z + F[2]], p: this.p.map(p => p.rs ? { ...p.rs, mood: this.#mood(p) } : ({ x: p.x, z: p.z, vx: p.vx, vz: p.vz, ph: p.ph, prep: p.prep, due: this.#due(p), ty: p.arm?.type, mood: this.#mood(p),
       h: p.plan ? p.plan.over ? 2 : p.plan.h : 1, split: this.t - p.split, toss: this.phase === 'serve' && this.score.server === p.i ? (this.toss ? this.phaseT : -1) : -2,
-      s: p.swing ? { k: p.swing.kind, u: this.t - p.swing.tc, x: p.swing.bx, y: p.swing.by, z: p.swing.bz, ty: p.swing.arm?.type, v: !!p.swing.b0, pw: p.swing.arm?.power ?? .7 } : null })) };
+      s: p.swing ? { k: p.swing.kind, u: this.t - p.swing.tc, x: clamp(this.#reach(p)[0], -1.55, 1.55), y: p.swing.by, z: clamp(this.#reach(p)[1], -1.3, 1.1), ty: p.swing.arm?.type, v: !!p.swing.b0, pw: p.swing.arm?.power ?? .7 } : null })) };
   }
 }
