@@ -539,7 +539,7 @@ const filmTo = i => { if (film) wipe(() => { if (!film) return; if (i !== undefi
 let filmT = '';
 function filmBar() {
   const S = film.scene, t = S.text(film), k = film.i + t; document.body.dataset.hint = film.want; if (k === filmT && $('#screen .film')) return; const same = $('#screen .film')?.dataset.i === String(film.i); filmT = k; if (same) { $('.film p').textContent = t; return; }
-  screen(`<div class="film" data-i="${film.i}"><small>Démo · ${film.i + 1} sur ${SCENES.length}</small><b>${S.name}</b><p>${t}</p><div><button class="go" data-go="${S.go}">${S.goT}</button>${film.last ? '<button data-go="duo">Contre un ami</button><button data-go="film">Revoir</button>' : '<button data-go="fnext">Suivant</button>'}<button data-go="home">Quitter</button></div></div>`, home, 'film');
+  screen(`<div class="film" data-i="${film.i}"><small aria-label="Démo, scène ${film.i + 1} sur ${SCENES.length}">${film.i + 1}/${SCENES.length}</small><p>${t}</p><button class="go" data-go="${S.go}">${S.goT}</button>${film.last ? '<button data-go="duo">Contre un ami</button><button data-go="film">Revoir</button>' : '<button data-go="fnext" class="ic" aria-label="Scène suivante">›</button>'}<button data-go="home" class="ic" aria-label="Quitter la démo">×</button></div>`, home, 'film');
 }
 function filmOff() { if (!film) return; film = null; filmT = ''; delete document.body.dataset.film; document.body.dataset.hint = ''; rp = ccView = fr = null; $('#replay').hidden = true; $('#hud').hidden = true; sweep = null; $('#wipe').hidden = true; if (scr === 'film') screen(''); }
 function tickFilm(dt) {
