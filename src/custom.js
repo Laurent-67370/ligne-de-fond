@@ -84,7 +84,7 @@ export function hairGeo(d, x, own) {
   for (let i = 0; i < N; i++) {
     const X = sc.p[i * 3], Y = sc.p[i * 3 + 1], Z = sc.p[i * 3 + 2]; q.set(X - hc[0], Y - hc[1], Z - hc[2]); const a = Math.atan2(q.dot(e1), q.dot(e2)), r = Math.acos(clamp(q.normalize().dot(A), -1, 1)), up = sm(ey + .15 * hh, ey + .75 * hh, Y); D[i] = (sc.c[i] - .125) * 8;
     U[i] = (a + (back ? 0 : r * .55)) / 6.2832 * 6; R[i] = r * (back ? .9 : 2.2); let t = th(up, vn(X, Y, Z)) * sm(-.3, 1.6, D[i]); if (cut === 4) t *= .9; const by = ey + lv * hh + (Z - hc[2]) * tilt;
-    if (gear === 'band') t = Math.min(t, .003 + .55 * Math.max(Math.abs(Y - by) - .016, 0), .02); if (gear === 'cap') t = Math.min(t, .004 + .05 * Math.max(by - .004 - Y, 0)); H[i] = t;
+    if (gear === 'band') t = Math.min(t, .003 + .55 * Math.max(Math.abs(Y - by) - .0115, 0), .02); if (gear === 'cap') t = Math.min(t, .004 + .05 * Math.max(by - .004 - Y, 0)); H[i] = t;
   }
   for (let s = 0; s < ns; s++) { const t = s / (ns - 1), at = new Map(), put = (i, w) => { const k = i * 2 + w; let v = at.get(k); if (v === undefined) { const e = H[i] * (.35 + .65 * t) + .0006, P = [0, 1, 2].map(j => sc.p[i * 3 + j] + sc.nm[i * 3 + j] * e), curl = cut === 5 ? 2.4 : 1; at.set(k, v = B.add(P, [0, 1, 2].map(j => sc.nm[i * 3 + j]), (U[i] + (w ? 6 : 0)) * curl, R[i] * (curl > 1 ? .5 : 1) + (cut === 5 ? s * .37 : 0), .8 + .2 * t, s ? clamp(.5 + .5 * D[i] / 1.1) * (1 - .62 * t) : clamp(.42 + .75 * D[i]))); } return v; };
     for (let f = 0; f < sc.i.length; f += 3) { const I = [sc.i[f], sc.i[f + 1], sc.i[f + 2]], us = I.map(i => U[i]), wide = Math.max(...us) - Math.min(...us) > 3; B.f.push(...I.map(i => put(i, wide && U[i] < 0 ? 1 : 0))); } }

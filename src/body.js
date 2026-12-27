@@ -8,6 +8,18 @@ export const B = Object.fromEntries(['pelvis', 'belly', 'chest', 'neck', 'clavR'
 
 // Pictures are decoded before the first frame: a player never appears untextured.
 const pics = {}, pic = async (n, dir = DIR) => { const i = pics[n] = new Image(); i.src = dir + n + '.webp'; await i.decode(); };
+/** Fine: pores of the skin and light on the eyes, left out in the light graphics. */
+export const detail = { fine: true };
+let pore = null;
+/** A square of skin that repeats: pores, tiny creases and a soft unevenness, as heights. */
+function pores() {
+  if (pore) return pore; const n = 512, c = document.createElement('canvas'); c.width = c.height = n; const g = c.getContext('2d'); g.fillStyle = '#a8a8a8'; g.fillRect(0, 0, n, n); let q = 7; const r = () => (q = (q * 16807) % 2147483647) / 2147483647;
+  const wrap = (x, y, m, f) => { for (const a of [-n, 0, n]) for (const b of [-n, 0, n]) if (x + a > -m && x + a < n + m && y + b > -m && y + b < n + m) f(x + a, y + b); };
+  for (let i = 0; i < 260; i++) { const x = r() * n, y = r() * n, R = 14 + r() * 26, v = r() < .5 ? 0 : 255; wrap(x, y, R, (x, y) => { const h = g.createRadialGradient(x, y, 0, x, y, R); h.addColorStop(0, `rgba(${v},${v},${v},.07)`); h.addColorStop(1, `rgba(${v},${v},${v},0)`); g.fillStyle = h; g.fillRect(x - R, y - R, R * 2, R * 2); }); }
+  g.lineWidth = 1; for (let i = 0; i < 1500; i++) { const x = r() * n, y = r() * n, a = r() * 6.28, l = 5 + r() * 9; g.strokeStyle = `rgba(40,40,40,${.1 + r() * .16})`; wrap(x, y, 16, (x, y) => { g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); g.stroke(); }); }
+  for (let i = 0; i < 2600; i++) { const x = r() * n, y = r() * n, R = 1.2 + r() * 1.7; g.fillStyle = `rgba(0,0,0,${.14 + r() * .28})`; wrap(x, y, 4, (x, y) => { g.beginPath(); g.arc(x, y, R, 0, 7); g.fill(); }); }
+  pore = new T.CanvasTexture(c); pore.wrapS = pore.wrapT = T.RepeatWrapping; pore.repeat.set(9, 6); pore.anisotropy = 4; return pore;
+}
 export const preload = (ids, dir = DIR) => Promise.all([pic('eye'), pic('strands'), ...ids.flatMap(id => [pic(id + '-skin', dir), pic(id + '-cloth', dir), pic(id + '-folds', dir)]), ...ids.map(async id => {
   const b = await (await fetch(dir + id + '.bin')).arrayBuffer(), n = new DataView(b).getUint32(0, true);
   cache[id] = { m: JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, n))), b, o: 4 + n };
@@ -77,14 +89,16 @@ export function makeBody(d, root) {
   const c = cache[d.id], { m } = c, x = d.kit && extra[d.id], K = d.kit, redo = x && (K.c || K.x), j = {}; for (const [k, v] of Object.entries(m.j)) j[k] = Array.isArray(v[0]) ? v.map(V) : V(v);
   const geos = Object.fromEntries(Object.entries(m.parts).filter(([n]) => !redo || !['hair', 'tail', 'tie'].includes(n)).map(([n, e]) => [n, geo(c, e)])); if (K && K.w !== 1) for (const n of ['skin', 'cloth', 'plain']) girth(geos[n], K.w - 1);
   const S = o => new T.MeshStandardMaterial(o), mats = {
-    skin: S({ map: x ? canvasTex(skinPic(d, x, pics[d.id + '-bare'], pics[d.id + '-masks'])) : tex(d.id + '-skin'), vertexColors: true, roughness: .5 }), cloth: S({ map: d.look ? dye(d, geos.cloth, j) : tex(d.id + '-cloth'), normalMap: tex(d.id + '-folds', false), roughness: .88, side: T.DoubleSide }),
+    skin: S({ map: x ? canvasTex(skinPic(d, x, pics[d.id + '-bare'], pics[d.id + '-masks'])) : tex(d.id + '-skin'), vertexColors: true, roughness: .5, ...(detail.fine && { bumpMap: pores(), bumpScale: .8 }) }), cloth: S({ map: d.look ? dye(d, geos.cloth, j) : tex(d.id + '-cloth'), normalMap: tex(d.id + '-folds', false), roughness: .88, side: T.DoubleSide }),
     plain: S({ vertexColors: true, roughness: .62 }), eyes: S({ map: tex('eye'), roughness: .12 }),
     hair: S({ map: tex('strands', false, true), vertexColors: true, color: d.hair, roughness: .68, alphaTest: .2, alphaToCoverage: true, side: T.DoubleSide }) };
   mats.tail = mats.hair; mats.tie = mats.plain;
   // The iris is the only saturated part of the eye texture: tint it.
-  mats.eyes.onBeforeCompile = s => { s.uniforms.iris = { value: V(m.iris) }; s.fragmentShader = s.fragmentShader.replace('void main() {', 'uniform vec3 iris;\nvoid main() {').replace('#include <map_fragment>', '#include <map_fragment>\nfloat sat = smoothstep(.45, .8, 1. - diffuseColor.b / max(diffuseColor.r, .001)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(.6, .3, .1))) * iris * 1.5, sat);'); };
+  mats.eyes.onBeforeCompile = s => { s.uniforms.iris = { value: V(m.iris) }; s.uniforms.lid = { value: m.eyeUp }; s.vertexShader = s.vertexShader.replace('void main() {', 'varying float eyeH;\nvoid main() {\neyeH = position.y;'); s.fragmentShader = s.fragmentShader.replace('void main() {', 'uniform vec3 iris; uniform float lid; varying float eyeH;\nvoid main() {').replace('#include <map_fragment>', '#include <map_fragment>\nfloat sat = smoothstep(.45, .8, 1. - diffuseColor.b / max(diffuseColor.r, .001)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(.6, .3, .1))) * iris * 1.5, sat);')
+    // The upper lid shades the eye; the sky is mirrored in the wet surface.
+    .replace('#include <opaque_fragment>', 'float up = eyeH - lid; outgoingLight *= mix(1., .42, smoothstep(.0006, .0062, up)) * mix(.8, 1., smoothstep(-.0075, -.003, up)); vec3 mir = reflect(-normalize(vViewPosition), normal), sky = (viewMatrix * vec4(0., 1., 0., 0.)).xyz; float hi = smoothstep(.93, .965, dot(mir, normalize(sky * .24 + vec3(-.24, 0., .9)))) ; outgoingLight += vec3(.95, .97, 1.) * hi * .65 * (.35 + reflectedLight.indirectDiffuse / max(diffuseColor.rgb, vec3(.08))) * step(up, .0048);\n#include <opaque_fragment>'); };
   // Light bleeding through the skin: warm, soft terminator.
-  mats.skin.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', 'float rim = pow(1. - saturate(dot(normal, normalize(vViewPosition))), 3.); outgoingLight += reflectedLight.indirectDiffuse * .75; outgoingLight += diffuseColor.rgb * (vec3(.05, .018, .012) + rim * vec3(.10, .05, .035)) * (.3 + reflectedLight.directDiffuse + reflectedLight.indirectDiffuse);\n#include <opaque_fragment>'); };
+  mats.skin.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', 'float lit = dot(reflectedLight.directDiffuse, vec3(.4, .4, .2)) / max(dot(diffuseColor.rgb, vec3(.4, .4, .2)), .02); outgoingLight += diffuseColor.rgb * vec3(.20, .035, .015) * smoothstep(0., .10, lit) * (1. - smoothstep(.10, .55, lit)); float rim = pow(1. - saturate(dot(normal, normalize(vViewPosition))), 3.); outgoingLight += reflectedLight.indirectDiffuse * .75; outgoingLight += diffuseColor.rgb * (vec3(.05, .018, .012) + rim * vec3(.10, .05, .035)) * (.3 + reflectedLight.directDiffuse + reflectedLight.indirectDiffuse);\n#include <opaque_fragment>'); };
   // Light sent back by the court: without it the side away from the sun is far too dark.
   for (const k of ['cloth', 'plain', 'hair']) { mats[k].onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', 'outgoingLight += reflectedLight.indirectDiffuse * .5;\n#include <opaque_fragment>'); }; mats[k].customProgramCacheKey = () => 'lit'; }
   // Bind pose
