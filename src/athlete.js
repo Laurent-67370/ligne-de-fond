@@ -28,7 +28,7 @@ export class Athlete {
     // Smoothed state
     this.g = d.g || {}; this.time = d.id.length * 7; this.tired = 0; this.sweat = 0; this.bp = 0; this.sway = 0; this.grin = 0;
     this.v = Float32Array.from(REST); this.to = new Float32Array(SIZE); this.off = new Float32Array(SIZE); this.act = ''; this.u0 = 0; this.step = [V(), V()];
-    this.s = { R: V(), D: V(), L: V(), N: V(), hip: 0, run: 0, look: V(0, 1, -10), vx: 0, vz: 0, ph: 0, cyc: 0 };
+    this.s = { R: V(), D: V(), L: V(), N: V(), E: V(), F: V(), hip: 0, run: 0, look: V(0, 1, -10), vx: 0, vz: 0, ph: 0, cyc: 0 };
     this.lock = [0, 1].map(() => ({ on: false, go: false, x: 0, z: 0, wx: 0, wz: 0, h: 0 })); this.gw = [1, 0, 0, 0]; this.st = new Float32Array(CURVES.length); Object.assign(this.s, { ax: 0, az: 0, lvx: 0, lvz: 0 });
     this.a = V(); this.b = V(); this.m4 = new T.Matrix4(); this.q = new T.Quaternion();
     const hs = r_.hs; g.scale.setScalar(hs); this.hs = hs;
@@ -54,7 +54,7 @@ export class Athlete {
     this.act = act; this.u = u;
     if (act) { const span = this.u0 < 0 ? Math.min(.17, -this.u0 * .85) : .15, k = 1 - ease(clamp((u - this.u0) / Math.max(span, .01), 0, 1)); for (let i = 0; i < SIZE; i++) v[i] = to[i] + this.off[i] * k; }
     else { const k = snap ? 1 : 1 - Math.exp(-dt * (p.mood ? 6 : 13)); for (let i = 0; i < SIZE; i++) v[i] += (to[i] - v[i]) * k; }
-    const S = this.s; for (const c of ['R', 'D', 'N', 'L']) S[c].fromArray(v, AT[c]); for (const c of ['w', 'c', 'l', 'b', 'h', 'two']) S[c] = v[AT[c]];
+    const S = this.s; for (const c of ['R', 'D', 'N', 'L', 'E', 'F']) S[c].fromArray(v, AT[c]); for (const c of ['w', 'c', 'l', 'b', 'h', 'two']) S[c] = v[AT[c]];
     if (sw && act[0] === 's') S.h *= 1 + clamp(sw.y / this.hs - (act !== 'smash' ? 2.79 : 2.59), 0, .45) * (act !== 'smash' ? 3.6 : 7.6); // leap as high as the ball asks
     S.hw = v[AT.hip]; S.mx = v[AT.m]; S.mz = v[AT.m + 1];
   }
@@ -125,7 +125,7 @@ export class Athlete {
       // The shoulder follows the hand, up and forward
       const Cl = on(ch, r.toClav[i]), Sh = on(ch, r.toSh[i]), cl = Cl.distanceTo(Sh), to = tgt.clone().sub(Sh);
       Sh.y += clamp(to.y / .5, 0, 1) * .055 + breath * deep * .006; Sh.addScaledVector(to.setY(0), .05 * clamp((to.length() - .2) * 3, 0, 1)); Sh.sub(Cl).setLength(cl).add(Cl);
-      const pole = V(s * .55, -1, .35), g_ = i ? V(.35, .75, -.55).lerp(D, two).normalize() : D, q = this.q, W = tgt.clone();
+      const pole = i ? S.F.clone().lerp(V(-.55, -1, .35), free) : S.E.clone().lerp(V(.55, -1, .35), free), g_ = i ? V(.35, .75, -.55).lerp(D, two).normalize() : D, q = this.q, W = tgt.clone();
       let el; for (let n = 0; n < 3; n++) { // the wrist goes where the grip meets the handle
         el = this.#ik(Sh, W, r.up, r.fo, pole); const f = W.clone().sub(el).normalize(), a = f.dot(g_), h = f.clone().addScaledVector(g_, -a), l = Math.max(h.length(), .05);
         h.normalize().addScaledVector(g_, clamp(a / l, -.35, .9)); frame(q, V(), h, g_); const off = r.grip[i].clone().applyQuaternion(q); W.copy(tgt).sub(off);
