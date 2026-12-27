@@ -19,6 +19,7 @@ const [A, B] = await Promise.all([phone('Alice', 2), phone('Bruno', 12)]), both 
 const shot = async (p, n) => { await p.evaluate(() => { window.__skipDraw = false; }); await p.waitForTimeout(450); await p.screenshot({ path: `${out}/${n}.png` }); await p.evaluate(() => { window.__skipDraw = true; }); };
 // the link, touched while a match against the computer is on
 await A.click('.rail [data-go=duo]'); await A.click('[data-go=nhost]'); await wait(A, () => __game.net.room?.state === 'open'); await A.click('[data-go=nshare]'); const msg = await A.evaluate(() => __shared), code = /#(\d{6})$/.exec(msg)[1]; assert.match(msg, /github\.io\/ligne-de-fond\/#\d{6}$/); console.log(msg);
+await A.evaluate(c => __nativeLink(c), code); await A.waitForTimeout(400); assert.deepEqual(await A.evaluate(() => [__game.net.room.state, __game.net.room.host, /votre partie/.test(document.querySelector('#bubble').textContent)]), ['open', true, true], 'one’s own link keeps the room');
 await B.evaluate(() => __game.play()); await B.evaluate(c => __nativeLink(c), code); await wait(B, () => !document.querySelector('#invite').hidden); await shot(B, 'lien'); await B.click('[data-go=askyes]'); const linked = () => both(p => wait(p, () => __game.net.foe && __game.net.room.state === 'linked')); await linked(); console.log('réunis par le lien');
 await B.evaluate(() => __nativeLink('12')); await B.evaluate(() => __nativeLink('999999')); assert.equal(await B.evaluate(() => __game.net.room.state), 'linked');
 // voices
