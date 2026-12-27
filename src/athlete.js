@@ -58,7 +58,7 @@ export class Athlete {
     if (act) { const span = this.u0 < 0 ? Math.min(.17, -this.u0 * .85) : .15, k = 1 - ease(clamp((u - this.u0) / Math.max(span, .01), 0, 1)); for (let i = 0; i < SIZE; i++) v[i] = to[i] + this.off[i] * k; }
     else { const k = snap ? 1 : 1 - Math.exp(-dt * (p.mood ? 6 : 13)); for (let i = 0; i < SIZE; i++) v[i] += (to[i] - v[i]) * k; }
     const S = this.s; for (const c of ['R', 'D', 'N', 'L', 'E', 'F']) S[c].fromArray(v, AT[c]); for (const c of ['w', 'c', 'l', 'b', 'h', 'two']) S[c] = v[AT[c]];
-    if (sw && act[0] === 's') S.h *= 1 + clamp(sw.y / this.hs - (act !== 'smash' ? 2.79 : 2.59), 0, .45) * (act !== 'smash' ? 3.6 : 7.6); // leap as high as the ball asks
+    if (sw && act[0] === 's' && act !== 'smash') S.h *= 1 + clamp(sw.y / this.hs - 2.79, 0, .45) * 3.6; // leap as high as the ball asks
     S.hw = v[AT.hip]; S.mx = v[AT.m]; S.mz = v[AT.m + 1];
   }
 
