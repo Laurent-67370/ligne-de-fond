@@ -54,6 +54,7 @@ Dans un navigateur : `python3 -m http.server` dans ce dossier, puis `http://loca
 - `node tools/friends.mjs <dossier>` : deux copies qui se sont déjà rencontrées s'invitent sans code (acceptée, refusée, annulée, absent, occupé).
 - `node tools/view.mjs <dossier> [caméra]` : taille des joueurs à l'écran, et vérifie qu'ils restent dans l'image sur chaque court.
 - `node tools/swing.mjs <dossier> [joueur]` : mesure chaque coup (précision du contact, enchaînement hanches, épaules, raquette, fluidité).
+- `node tools/late.mjs [graine]` : rejoue les mêmes matchs simulés et vérifie que la raquette ne saute jamais d'une image à l'autre.
 - `node tools/faces.mjs <dossier>` : planche des expressions du visage.
 - Public : `python tools/bodies/build.py <clone de makehuman> --crowd` construit les douze spectateurs, `node tools/crowd.mjs <dossier>` les photographie, `python tools/bodies/atlas.py <dossier>` assemble `assets/crowd.webp`.
 - `node tools/stands.mjs <dossier>` : photos des tribunes sur chaque court.

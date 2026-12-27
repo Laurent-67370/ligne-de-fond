@@ -102,7 +102,7 @@ const K = {
 const TR = {};
 for (const s in K) {
   const keys = Object.entries(K[s]).map(([t, k]) => [+t, k]).sort((a, b) => a[0] - b[0]); if (keys[0][0] > -.6) keys.unshift([-.6, READY]); else { const k0 = keys[0][1]; keys[0][1] = { ...READY, ...k0 }; } keys.push([.6, READY]);
-  TR[s] = []; for (const c in CH) for (let i = 0; i < CH[c]; i++) { const t = [], v = []; let ball = -1; for (const [kt, k] of keys) { if (c === 'R' && k.ball) { ball = t.length; t.push(kt); v.push(0); } else if (k[c] !== undefined) { t.push(kt); v.push([].concat(k[c])[i]); } } TR[s].push({ t, v, ball, i, d: c === 'D' ? t.indexOf(0) : -1 }); }
+  TR[s] = []; for (const c in CH) for (let i = 0; i < CH[c]; i++) { const t = [], v = []; let ball = -1; for (const [kt, k] of keys) { if (c === 'R' && k.ball) { ball = t.length; t.push(kt); v.push(0); } else if (k[c] !== undefined) { t.push(kt); v.push([].concat(k[c])[i]); } } TR[s].push({ t, v, ball, i, d: c === 'D' ? t.indexOf(0) : -1, pre: ball > 0 ? v[ball - 1] : 0, post: ball > 0 ? v[ball + 1] : 0 }); }
 }
 // Smooth curve through the keys: never overshoots them, never stops at one it is only passing through.
 const slope = (t, v, i) => {
@@ -123,8 +123,11 @@ export function pose(name, u, ball, out, g = {}, pw = .5) {
   }
   const drop = name === 'smash' && ball ? lim((2.35 - ball[1]) / .5) : 0; if (drop) { D[0] += drop * .5; D[2] -= drop * .3; }
   if (ball) { const l = Math.hypot(...D); for (let j = 0; j < 3; j++) R[j] = ball[j] - D[j] / l * .485; }
+  // A ball met far from the usual place (well behind, or at full stretch) draws the swing before it and the finish after it along.
+  const mid = i => { const { t, ball: b, pre, post } = T[AT.R + i]; return pre + (post - pre) * (t[b] - t[b - 1]) / (t[b + 1] - t[b - 1]); };
+  const off = ball && name !== 'serve' && name !== 'serve2' ? [0, 1, 2].map(i => R[i] - mid(i)) : null, pull = off ? lim((Math.hypot(...off) - .5) / .5) * .6 : 0;
   for (let c = 0; c < SIZE; c++) {
-    const { t, v, ball: b, i, d } = T[c]; if (b >= 0) v[b] = R[i]; if (d >= 0) v[d] = D[i];
+    const { t, v, ball: b, i, d, pre, post } = T[c]; if (b >= 0) { v[b] = R[i]; v[b - 1] = pre + (off ? off[i] * pull : 0); v[b + 1] = post + (off ? off[i] * pull : 0); } if (d >= 0) v[d] = D[i];
     if (u <= t[0]) { out[c] = v[0]; continue; } const e = t.length - 1; if (u >= t[e]) { out[c] = v[e]; continue; }
     let k = 0; while (u > t[k + 1]) k++; const h = t[k + 1] - t[k], x = (u - t[k]) / h, x2 = x * x, x3 = x2 * x;
     out[c] = v[k] * (2 * x3 - 3 * x2 + 1) + slope(t, v, k) * h * (x3 - 2 * x2 + x) + v[k + 1] * (3 * x2 - 2 * x3) + slope(t, v, k + 1) * h * (x3 - x2);

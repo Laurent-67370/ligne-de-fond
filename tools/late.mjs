@@ -1,0 +1,10 @@
+// Replays the same simulated matches (one argument: the seed) and fails if the racquet ever moves more than half a metre in one frame.
+process.env.KEEP = '1'; const seed = +process.argv[2] || 1; process.argv[2] = '/tmp'; process.argv[3] = 'none'; process.argv.length = 4; const { pg } = await import('./shot.mjs');
+const r = await pg.evaluate(seed => { let a = seed; Math.random = () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+  window.__skipDraw = true; const G = __game; let n = 0, hits = 0; const S = []; const t0 = performance.now();
+  for (let k = 0; k < 6; k++) { Object.assign(G.cfg, { me: (seed + k) % 8, op: (seed + k * 3 + 5) % 8, court: k % 5 }); G.play(); const M = G.M; M.p.forEach(p => p.ai = p.ai || true); const pv = [null, null], cur = [null, null];
+    for (let i = 0; i < 60 * 150 && performance.now() - t0 < 50000; i++) { G.tick(1 / 60); const s = M.snap(); s.p.forEach((p, j) => { const h = G.men[j].racket.position;
+      if (p.s) { if (!cur[j]) { n++; cur[j] = { k: G.men[j].act, u0: +p.s.u.toFixed(3), max: 0 }; S.push(cur[j]); } } else cur[j] = null;
+      if (cur[j] && pv[j]) { const q = h.distanceTo(pv[j]); if (q > cur[j].max) { cur[j].max = +q.toFixed(2); cur[j].at = +p.s.u.toFixed(3); cur[j].b = [p.s.x, p.s.y, p.s.z].map(v => +(+v).toFixed(2)); } } pv[j] = h.clone(); }); if (M.phase === 'over' && i % 60 === 0) M.next?.(); } }
+  const big = S.filter(s => s.max > .42).sort((a, b) => b.max - a.max), cl = s => s.u0 > -.1 ? 'parti tard' : s.b[2] > .5 ? 'balle derrière' : 'autre', c = {}; big.forEach(s => { c[cl(s)] = (c[cl(s)] || 0) + 1; });
+  return { n, nb: big.length, c, p99: S.map(s => s.max).sort((a, b) => a - b)[Math.floor(S.length * .99)], tardifs: S.filter(s => s.u0 > -.1).length, big: big.slice(0, 10).map(s => [s.max, s.k, 'depart', s.u0, 'a', s.at, 'balle', s.b.join(',')].join(' ')) }; }, seed); const bad = !r.n || r.big.some(b => parseFloat(b) > .5); console.log(JSON.stringify(r)); console.log(bad ? 'SAUTS' : 'RAQUETTE OK'); process.exit(bad ? 1 : 0);
