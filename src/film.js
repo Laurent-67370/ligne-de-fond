@@ -6,7 +6,7 @@ const VIEWS = ['Rapprochée', 'Derrière le joueur', 'Au ras du court', 'Épaule
 const stop = (court, sky, a, b, cam, name) => ({ court, sky, a, b, cam, name });
 export const SCENES = [
   { id: 'rally', court: 1, sky: 0, a: 2, b: 0, cam: 0, dur: 18, text: () => 'L’ordinateur joue à votre place.', go: 'now', goT: 'Jouer' },
-  { id: 'shots', court: 1, sky: 0, a: 2, b: 0, cam: 0, dur: 32, o: { practice: true }, shots: true, text: f => `${SHOTS[f.k][1]} : ${SHOTS[f.k][2]}.`, go: 'learn', goT: 'Apprendre' },
+  { id: 'shots', court: 1, sky: 0, a: 2, b: 0, cam: 0, dur: 60, o: { practice: true }, shots: true, text: f => `${SHOTS[f.k][1]} : ${SHOTS[f.k][2]}.`, go: 'learn', goT: 'Apprendre' },
   { id: 'serve', court: 0, sky: 0, a: 9, b: 5, cam: 0, dur: 15, o: { serve: true }, text: () => 'Service : maintenez, puis relâchez au bon moment.', go: 'learn', goT: 'Apprendre' },
   { id: 'slow', court: 2, sky: 0, a: 6, b: 7, cam: 0, dur: 50, slow: true, text: () => 'Les beaux points repassent au ralenti.', go: 'now', goT: 'Jouer' },
   { id: 'cams', court: 0, sky: 3, a: 5, b: 1, cam: f => Math.floor(f.t / EACH) % 6, dur: EACH * 6, text: f => `${VIEWS[Math.floor(f.t / EACH) % 6]} : une des six caméras, toutes réglables.`, go: 'now', goT: 'Jouer' },

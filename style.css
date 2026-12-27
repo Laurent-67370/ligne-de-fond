@@ -214,3 +214,4 @@ h1,h2{text-transform:uppercase;letter-spacing:.005em}.rail{background:linear-gra
 #screen .foot .ver{border-color:rgba(246,239,224,.22);color:var(--mute);font-weight:600;font-size:14px;padding:0 12px}
 #board .duo{display:inline-grid;line-height:1.05;font-size:.82em;vertical-align:middle}#board .duo b{font-weight:600;max-width:9.5em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#board .duo .sv{color:var(--ball)}
 @media (orientation:landscape) and (max-height:480px){.pane .qs:has(button:nth-child(6)){gap:4px}.pane .qs:has(button:nth-child(6)) button{min-height:34px;padding-block:0;font-size:15px;height:clamp(34px,9.6vh,42px)}}
+.draw p span,.draw p s{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}.draw.two{gap:12px}.draw.two p{gap:5px}.draw.two img+img{margin-left:-9px}
