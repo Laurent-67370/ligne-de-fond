@@ -1,7 +1,7 @@
 // The only place where the version is written: android/app/build.gradle.kts reads it from here.
-export const VERSION = '3.8', BUILD = 35;
+export const VERSION = '3.9', BUILD = 36;
 // What is new, in two short lines: shown by the older versions that offer this one.
-export const NEWS = ['Nouveau service : jambes fléchies, raquette dans le dos, appui avant', 'Revers slicé refait, coup droit et revers affinés'];
+export const NEWS = ['Volées refaites : bras devant, appuis plus bas, coupe en travers', 'Nouveau service et revers slicé, coup droit et revers affinés'];
 // The published release carries the version and its news, along with the APK (tools/release.mjs writes it).
 export const releaseName = () => `Ligne de Fond ${VERSION} (${BUILD})`;
 export const releaseNotes = () => `${NEWS.map(n => `- ${n}`).join('\n')}\n\nTéléchargez ligne-de-fond.apk sur votre téléphone, ouvrez-le et autorisez l'installation depuis cette source.`;
