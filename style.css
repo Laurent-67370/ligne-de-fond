@@ -209,3 +209,6 @@ h1,h2{text-transform:uppercase;letter-spacing:.005em}.rail{background:linear-gra
 [data-film=shots] #board,[data-film=shots] #msg{display:none}[data-film] #replay .how{display:none}
 @media (orientation:portrait) and (max-width:700px){.film{max-width:none;top:auto;bottom:max(12px,env(safe-area-inset-bottom));left:var(--pad)}.film p{flex:1}[data-film=shots] #shots{bottom:70px}}
 @media (max-height:340px){.foot{margin-top:-3px}.foot button{min-height:34px;font-size:15px}}
+#screen .foot .new{padding:0 14px;background:var(--ball);border-color:var(--ball);color:#10231c}.news{margin:0;padding:0 0 0 20px;font-size:clamp(16px,4.6vh,21px);line-height:1.25;display:grid;gap:6px}.how{margin:clamp(6px,2vh,14px) 0 0;color:var(--mute);font-size:clamp(14px,4vh,17px);line-height:1.25}
+.open .btns:has([data-go=get]){background:none}
+#screen .foot .ver{border-color:rgba(246,239,224,.22);color:var(--mute);font-weight:600;font-size:14px;padding:0 12px}
