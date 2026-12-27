@@ -27,6 +27,7 @@ import { HELP, VISIT, DEMOS, findQ, answer, sided, Guide, Coach } from './guide.
 import { TABS, PLAYS, MINE, tabOf, hub, rail, icon, face, list, pickPlayer, pickCourt, seg, bars, stage, courtPic, swatches, starRow, helpTabs, helpBody, EMO, emoBar, friendCard, micBtn, nameField, digits, keypad, seat } from './ui.js';
 import { flag } from './ui.js';
 import { inp, handlers, poll, bindTouch } from './input.js';
+import { Film, SCENES } from './film.js';
 
 const $ = s => document.querySelector(s), clamp = (v, a, b) => v < a ? a : v > b ? b : v, mix = (a, b, k) => a + (b - a) * k;
 const nat = window.LigneNative, buzz = ms => { if (cfg.vib) nat ? nat.vibrate(ms) : navigator.vibrate?.(ms); };
@@ -53,7 +54,8 @@ const TN = 26, trailG = new T.BufferGeometry(); trailG.setAttribute('position', 
 const trail = new T.Mesh(trailG, new T.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: T.DoubleSide })); trail.frustumCulled = false; let tpts = [];
 props.add(ballM, blob, ring, markM, trail); const life = new Alive(props), blurs = [new Blur(props), new Blur(props)];
 // The light: as usual on each court, one moment for all of them, or a new one for every match
-const SKY = ['Habituel', 'Matin', 'Soir', 'Nuit', 'Couvert', 'Varié']; let dice = 1; const skyNow = () => cfg.sky === 5 ? dice : cfg.sky;
+const SKY = ['Habituel', 'Matin', 'Soir', 'Nuit', 'Couvert', 'Varié']; let film = null; // the demo, see film.js
+let dice = 1; const skyNow = () => film ? film.at.sky : cfg.sky === 5 ? dice : cfg.sky;
 
 function setVenue(id) { const k = id + cfg.q + (COURTS.find(c => c.id === id).decor === 'hall' ? '' : skyNow()); if (k === venueKey) return; venue?.scene.remove(props); men.forEach(m => m.root.removeFromParent()); venue?.dispose(); venue = buildVenue(gl, id, cfg.q, skyNow()); venueKey = k; venue.scene.add(props); life.ground(venue.court.surf, venue.glow); life.kids.u.uL.value.set(venue.light); men.forEach(m => venue.scene.add(m.root)); applyVol(); }
 const gone = []; // players that have left are freed after the next picture: the new ones then reuse their shaders
@@ -115,6 +117,7 @@ let friends = loadList('ldf.friends'), bell = null, inv = null, invS = '', ask =
 let room = null, foe = null, duo = '', typed = '', nready = false, gameId = 0, go = null, emo = [0, 0], emoGot = 0, sentT = 0, rtt = 0, duoErr = '';
 const tag = p => p.name.split(' ').at(-1).toUpperCase();
 function startMatch(o) {
+  if (!o.film) filmOff();
   if (!o.demo && cfg.sky === 5) dice = Math.random() * 5 | 0; tv = null; hideStats(); sweep = null; $('#wipe').hidden = true; hitAt = null; lastSlow = -9;
   setVenue(o.court.id); setMen(...o.players); if (!o.demo) life.clear(); life.kids.visible = !o.demo && !o.practice && !o.lesson && !o.drill && o.court.decor !== 'park'; rec = []; acc = 0; camSnap = true; tpts = []; markM.visible = ring.visible = false; aim = null;
   const k = { ...o, assist: !!cfg.assist, timing: !!cfg.timing, on: (e, d) => onEvent(e, d) }; duel = o.duel ? new Duel(o.duel, k, newPoint) : null; M = duel ? duel.M : new Match(k); M.demo = o.demo; $('#after').innerHTML = ''; if (!o.demo) board();
@@ -151,7 +154,7 @@ function onEvent(e, d) {
     if (d.kind === 'serve') { $('#speed').innerHTML = `${Math.round(d.speed)} <small>km/h</small>`; $('#speed').classList.add('on'); setTimeout(() => $('#speed').classList.remove('on'), 2200); }
   } else if (e === 'bounce') { life.bounce(d.x, d.z, d.speed, M.ball.vx, M.ball.vz, true); snd.bounce(d.speed, M.o.court.surf, d.x, d.z < 0); if (M.phase === 'rally') ring.visible = false; if (M.o.court.surf === 'clay' && M.bounces === 1) { markM.visible = true; markM.position.set(d.x, .006, d.z); markM.scale.set(.05, .09, 1); } }
   else if (e === 'net' || e === 'cord') { snd.net(); const b = M.ball; hitNet(b.x, b.y, e === 'net' ? -Math.sign(b.z || 1) * .15 : Math.sign(b.vz) * .06); }
-  else if (e === 'ready') { if (H || mode === 'play') { if (rec.length > 3600) rec = []; board(); if (d.second) { say('Second service', '', 900); call('Deuxième service.', 250); } else if (M?.count < 1 && d.server === 0 && !lesson) say('À vous de servir', inp.touch && !inp.pad ? 'Maintenez un coup, relâchez dans le repère' : 'Maintenez un coup, frappez dans le repère', 2600); } }
+  else if (e === 'ready') { if (H || mode === 'play') { if (rec.length > 3600) rec = []; board(); if (d.second) { say('Second service', '', 900); call('Deuxième service.', 250); } else if (M?.count < 1 && d.server === 0 && !lesson && !film) say('À vous de servir', inp.touch && !inp.pad ? 'Maintenez un coup, relâchez dans le repère' : 'Maintenez un coup, frappez dans le repère', 2600); } }
   else if (e === 'end') endPoint(d);
 }
 function endPoint(d) {
@@ -167,7 +170,7 @@ function endPoint(d) {
   }
   if (d.close) A.insertAdjacentHTML('beforeend', '<button data-act="close">Close Call</button>');
   if (d.kind !== 'let') A.insertAdjacentHTML('beforeend', '<button data-act="skip">Continuer</button>'); if (duel && d.kind === 'point') A.insertAdjacentHTML('beforeend', emoBar());
-  if (d.kind !== 'let' && d.close && cfg.autoCC && Math.abs(M.mark.m) < .07 && !M.o.practice) setTimeout(() => { if (mode === 'play' && M?.phase === 'over') openClose(); }, 900);
+  if (d.kind !== 'let' && d.close && !film && cfg.autoCC && Math.abs(M.mark.m) < .07 && !M.o.practice) setTimeout(() => { if (mode === 'play' && M?.phase === 'over') openClose(); }, 900);
   board();
 }
 function callScore(res) {
@@ -187,7 +190,7 @@ function nextPoint() {
   if (lesson) { if (lesson.done) return nextLesson(); $('#msg').classList.remove('on'); rec = []; markM.visible = false; if (M.score.winner >= 0) return startLesson(lesson.i, lesson.k); M.next(); return lessonTarget(); }
   if (drill) { if (drill.done) return drillEnd(); $('#msg').classList.remove('on'); if (!drill.D.n) M.level = pace(LEVELS[1], drill.pts); rec = []; markM.visible = false; M.next(); newTarget(); return board(); }
   hideStats(); if (duel) hideTip(); tv = null; life.kids.reset(); $('#after').innerHTML = ''; $('#msg').classList.remove('on'); markM.visible = false;
-  if (M.score.winner >= 0) { return results(); }
+  if (M.score.winner >= 0) { return film ? filmScene() : results(); }
   rec = []; M.next(); board();
 }
 
@@ -224,7 +227,7 @@ $('#replay').onpointerdown = () => { if (rp?.auto) endAuto(); else if (ccView &&
 let tipT = 0, mentor = new Coach();
 const hideTip = () => { clearTimeout(tipT); $('#tip').classList.remove('on'); };
 function advise(d) {
-  if (!cfg.tips || M.o.practice || M.score.winner >= 0) return; const t = mentor.note(d, !tv && !(d.close && cfg.autoCC)); if (!t) return;
+  if (film || !cfg.tips || M.o.practice || M.score.winner >= 0) return; const t = mentor.note(d, !tv && !(d.close && cfg.autoCC)); if (!t) return;
   $('#tip').innerHTML = `${icon('aide')}<p>${t}</p>`; $('#tip').classList.add('on'); clearTimeout(tipT); tipT = setTimeout(hideTip, 5200); if (!duel) pauseAfter = Math.max(pauseAfter, 4.6);
 }
 let tv = null, hitAt = null, lastSlow = -9, sweep = null; const hideStats = () => { $('#stats').hidden = true; };
@@ -232,6 +235,7 @@ let tv = null, hitAt = null, lastSlow = -9, sweep = null; const hideStats = () =
 const wipe = fn => { sweep = { t: 0, fn }; $('#wipe').hidden = false; };
 function tickWipe(dt) { if (!sweep) return; sweep.t += dt; $('#wipe').style.transform = `translateX(${mix(-165, 165, clamp(sweep.t / .62, 0, 1))}%)`; if (sweep.fn && sweep.t > .3) { const f = sweep.fn; sweep.fn = null; f(); } if (sweep && sweep.t > .62) { sweep = null; $('#wipe').hidden = true; } }
 function plan(d) {
+  if (film) { tv = film.scene.slow && hitAt ? { t: 0, slow: true, stats: false } : null; if (tv) pauseAfter = 4; return; }
   tv = null; if (!cfg.tv || M.o.practice || M.score.winner >= 0) return; const ace = d.why === 'Ace !', big = ace || d.why === 'Point gagnant', cc = d.close && cfg.autoCC && Math.abs(M.mark.m) < .07;
   const fine = big && (ace || d.rally >= 5 || d.res !== 'point') || d.rally >= 12, slow = fine && !duel && !cc && hitAt && M.count - lastSlow > 2, stats = d.res === 'game' || d.res === 'set'; if (!slow && !stats) return;
   if (slow) lastSlow = M.count; tv = { t: 0, slow, stats }; pauseAfter = slow ? 4 : cc ? 3.1 : 5.2;
@@ -286,7 +290,7 @@ function home() {
   tabbed('home', `<h1 class="brand">Ligne de F<svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="19"/><path d="M7.500 6.500c7 8 7 19 0 27M32.500 6.500c-7 8-7 19 0 27"/></svg><span class="o">o</span>nd</h1><p class="lead">${n ? `Bon retour ! ${plural(R.w, 'victoire')} en ${plural(n, 'match')}.` : fresh ? 'Bienvenue ! Cinq leçons pour débuter.' : 'Bienvenue sur le court !'}</p>
     <div class="hero">${fresh ? `<button class="go" data-go="learn">${icon('train')}<span>Apprendre<small>cinq leçons sur le court</small></span></button><button class="edit" data-go="now">${icon('play')}<span>Jouer</span></button></div>` : `<button class="go" data-go="now">${icon('play')}<span>Jouer<small>contre ${who(cfg.op).name}</small></span></button><button class="edit" data-go="quick">${icon('edit')}<span>Modifier</span></button></div>`}
     <div class="tiles"><button ${friends.length && !room ? 'data-inv="0"' : 'data-go="duo"'}>${icon('duo')}<span>${room?.linked ? `Avec ${foeName()}` : friends.length ? `Contre ${friends[0].n}` : 'Contre un ami'}<small>${room?.linked ? 'Connecté' : friends.length ? 'Inviter' : 'À distance'}</small></span></button>${t ? `<button data-go="tour">${icon('tour')}<span>Tournoi<small>Reprendre : ${ROUNDS[t.r].toLowerCase()}</small></span></button>` : `<button data-go="car">${icon('car')}<span>Carrière<small>${C ? `${nth(car.rankOf(C))} mondial` : 'Devenez n°\u00a01'}</small></span></button>`}<button data-go="train">${icon('train')}<span>Entraînement<small>${allStars() ? `${allStars()} étoiles sur ${DRILLS.length * 3}` : 'Six défis'}</small></span></button></div>
-    <p class="ver">Version ${VERSION}</p>`, stage('me', cfg.me, `<button class="mini" data-go="look">${icon('edit')}${cfg.me === ME ? 'Modifier' : 'Créer mon joueur'}</button>`, 'Touchez le joueur pour un coup, glissez pour en changer'), 'open');
+    <div class="foot"><button data-go="film">${icon('play')}Voir la démo</button><p class="ver">Version ${VERSION}</p></div>`, stage('me', cfg.me, `<button class="mini" data-go="look">${icon('edit')}${cfg.me === ME ? 'Modifier' : 'Créer mon joueur'}</button>`, 'Touchez le joueur pour un coup, glissez pour en changer'), 'open');
 }
 let setupKind = 'quick';
 function setup(kind = setupKind) {
@@ -329,7 +333,7 @@ function openHelp() { ques = ''; demo = -1; if (mode === 'pause') cat = 'shots';
 function aide() {
   const halt = mode === 'pause', Q = ques && findQ(ques), C = HELP.find(c => c[0] === cat), dev = inp.pad ? 'pad' : inp.touch ? 'touch' : 'keys';
   const act = [], b = (cls, attr, ic, t) => act.push(`<button class="${cls}" ${attr}>${ic ? icon(ic) : ''}<span>${t}</span></button>`);
-  if (Q) { if (Q.show && !halt) b('go', 'data-show="1"', 'aide', 'Montrez-moi'); if (Q.lesson !== undefined && !halt) b('go', `data-try="${Q.lesson}"`, 'train', 'M’entraîner'); if (Q.drill && !halt) b('go', `data-drill="${Q.drill}"`, 'train', 'M’entraîner'); if (Q.open) b('go', `data-go="${Q.open}"`, 'help', Q.openT); }
+  if (Q) { if (Q.show && !halt) b('go', 'data-show="1"', 'aide', 'Montrez-moi'); if (Q.lesson !== undefined && !halt) b('go', `data-try="${Q.lesson}"`, 'train', 'M’entraîner'); if (Q.drill && !halt) b('go', `data-drill="${Q.drill}"`, 'train', 'M’entraîner'); if (Q.open && !(halt && Q.open === 'film')) b('go', `data-go="${Q.open}"`, 'help', Q.openT); }
   const body = Q ? `<h3 class="ask">${Q.q}</h3>${Q.demo ? `<div class="chips">${DEMOS.map((d, i) => `<button data-demo="${i}" aria-pressed="${i === demo}">${d[0]}</button>`).join('')}</div><p class="big">${demo < 0 ? halt ? 'Touchez un coup pour savoir quand le jouer.' : 'Touchez un coup : votre joueur vous le montre.' : DEMOS[demo][1]}</p>` : `<${answer(Q, dev).length > 1 ? 'ol' : 'ol class="one"'}>${answer(Q, dev).map(t => `<li>${dev === 'touch' ? sided(t, padOf().l) : t}</li>`).join('')}</ol>`}<div class="btns">${act.join('')}<button class="sec" data-q="">Autres questions</button></div>`
     : `<div class="seg cats">${HELP.map(([k, t]) => `<button data-cat="${k}" aria-pressed="${k === cat}">${t}</button>`).join('')}</div><div class="qs">${C[2].map(q => `<button data-q="${q.id}"><span>${q.q}</span>${icon('right')}</button>`).join('')}</div>`;
   if (halt) screen(`<div class="full aide"><h2><button class="bk" data-go="back" aria-label="Retour à la pause">${icon('left')}</button>Aide</h2>${body}</div>`, () => { if (ques) { ques = ''; aide(); } else { mode = 'play'; pause(); } }, 'pause-aide');
@@ -521,8 +525,26 @@ function netTell(now) {
 }
 
 function pause() {
+  if (film) return home();
   if (mode !== 'play' || !human()) return; mode = 'pause'; $('#hud').hidden = true;
   screen(`<div class="pane narrow"><h2>Pause</h2><button class="go" data-go="resume">${icon('play')}<span>Reprendre</span></button>${list([['opts', 'Réglages'], ['camset', 'Régler la caméra'], ['aide', 'Aide'], ...(M.o.practice && !drill && !lesson || duel || inCar ? [] : [['restart', lesson ? 'Recommencer la leçon' : tour && !drill ? 'Rejouer ce match' : 'Recommencer']]), lesson ? ['home', 'Quitter les leçons'] : drill ? ['train', 'Autres défis'] : inCar ? ['car', 'Quitter (carrière conservée)'] : ['home', tour ? 'Quitter (tournoi conservé)' : M.o.practice ? 'Terminer' : 'Quitter le match']])}</div>`, resume, 'pause');
+}
+// ================================================================= demo
+function startFilm(i = 0) { if (room) leaveRoom(); tour = null; inCar = false; drill = lesson = null; hideTarget(); hideTip(); film = new Film(i); filmScene(); }
+function filmScene() {
+  const A = film.at, S = film.scene; mode = 'play'; rp = ccView = fr = null; $('#replay').hidden = true; $('#hud').hidden = false; $('#msg').classList.remove('on'); $('#speed').classList.remove('on'); document.body.dataset.film = S.shots ? 'shots' : '1';
+  startMatch({ players: [PLAYERS[A.a], PLAYERS[A.b]], human: [false, false], level: LEVELS[2], court: COURTS[A.court], format: FORMATS.set, ...S.o, film: true }); filmBar();
+}
+const filmTo = i => { if (film) wipe(() => { if (!film) return; if (i !== undefined) film.set(i); filmScene(); sweep = { t: .31, fn: null }; $('#wipe').hidden = false; }); };
+let filmT = '';
+function filmBar() {
+  const S = film.scene, t = S.text(film), k = film.i + t; document.body.dataset.hint = film.want; if (k === filmT && $('#screen .film')) return; const same = $('#screen .film')?.dataset.i === String(film.i); filmT = k; if (same) { $('.film p').textContent = t; return; }
+  screen(`<div class="film" data-i="${film.i}"><small>Démo · ${film.i + 1} sur ${SCENES.length}</small><b>${S.name}</b><p>${t}</p><div><button class="go" data-go="${S.go}">${S.goT}</button>${film.last ? '<button data-go="duo">Contre un ami</button><button data-go="film">Revoir</button>' : '<button data-go="fnext">Suivant</button>'}<button data-go="home">Quitter</button></div></div>`, home, 'film');
+}
+function filmOff() { if (!film) return; film = null; filmT = ''; delete document.body.dataset.film; document.body.dataset.hint = ''; rp = ccView = fr = null; $('#replay').hidden = true; $('#hud').hidden = true; sweep = null; $('#wipe').hidden = true; if (scr === 'film') screen(''); }
+function tickFilm(dt) {
+  const p = M.p[0], c = film.cam; if (film.want && p.arm && !p.arm.film) { const w = film.want; Object.assign(p.arm, { film: true, type: w, net: false, power: { drop: .3, lob: .5, slice: .5, flat: .8, top: .7 }[w] }); }
+  if (sweep) return; const r = film.step(dt, M.o.practice ? M.count : 0); if (r === 'next') return filmTo(film.i + 1); if (r === 'stop') return filmTo(); if (film.cam !== c) camSnap = true; filmBar();
 }
 function resume() { screen(''); mode = 'play'; $('#hud').hidden = false; camSnap = true; }
 function results() {
@@ -717,6 +739,7 @@ const GO = {
   look: () => { if (tab !== 'look') lookFrom = tab; if (!cfg.kit) cfg.kit = { ...KIT, f: cfg.me === ME ? KIT.f : rowOf(cfg.me) }; look(); }, lookok: () => back?.(), lookany: () => { anyKit(); save(); look(); }, padset: () => padScreen(options), padok: () => back?.(), padreset: () => { const l = padOf().l; cfg.pad = { l }; save(); applyPad(); padScreen(); }, cupok: () => endCup(), dagain: () => startDrill(drill.D.id), dnext: () => startDrill(DRILLS[(DRILLS.indexOf(drill.D) + 1) % DRILLS.length].id),
   tdrop: () => { if (!dropAsk) { dropAsk = true; $('[data-go=tdrop]').textContent = 'Confirmer l’abandon'; return; } dropTour(); setup('tour'); },
   camset: () => camScreen(scr === 'pause' ? () => { mode = 'play'; pause(); } : options), camok: () => back?.(), camreset: () => { delete cfg.cams?.[cfg.cam]; save(); camScreen(); },
+  film: () => startFilm(), fnext: () => filmTo(film.i + 1),
   aide: openHelp, visit: () => { home(); guide.start(VISIT); },
   back: () => back?.(), resume, restart: () => lesson ? startLesson(lesson.i) : drill ? startDrill(drill.D.id) : tour ? playTour() : play(false), again: () => play(false),
 };
@@ -754,10 +777,10 @@ handlers.ui = (k, pad, stick) => {
   return false;
 };
 let padZoom = 0;
-handlers.press = t => { if (mode === 'replay') padZoom = t === 'lob' ? 1 : t === 'top' ? -1 : 0; if (mode !== 'play') return; if (t === 'smash?') { if (M.p[0].plan?.over) M.press(0, 'flat'); return; } M.press(0, t); };
-handlers.release = p => { padZoom = 0; if (mode === 'play') M.release(0, p); };
+handlers.press = t => { if (mode === 'replay') padZoom = t === 'lob' ? 1 : t === 'top' ? -1 : 0; if (mode !== 'play' || film) return; if (t === 'smash?') { if (M.p[0].plan?.over) M.press(0, 'flat'); return; } M.press(0, t); };
+handlers.release = p => { padZoom = 0; if (mode === 'play' && !film) M.release(0, p); };
 window.__nativePause = () => { snd.suspend(); voice?.sleep(true); if (mode === 'play') pause(); }; window.__nativeResume = () => { snd.resume(); voice?.sleep(false); room?.wake(); bell?.wake(); };
-window.__nativeBack = () => { if (guide.on) guide.stop(); else if (mode === 'intro') endIntro(); else if (mode === 'cup') endCup(); else if (mode === 'replay') closeReplay(); else if (mode === 'play') pause(); else back?.(); };
+window.__nativeBack = () => { if (guide.on) guide.stop(); else if (film) home(); else if (mode === 'intro') endIntro(); else if (mode === 'cup') endCup(); else if (mode === 'replay') closeReplay(); else if (mode === 'play') pause(); else back?.(); };
 document.addEventListener('visibilitychange', () => { if (document.hidden) window.__nativePause(); else window.__nativeResume(); });
 document.addEventListener('contextmenu', e => e.preventDefault());
 
@@ -774,14 +797,14 @@ function tick(dt) {
   else if (M) {
     const run = mode === 'play' && !(duel && duel.stuck(performance.now()));
     if (run) {
-      const p = M.p[0]; if (!M.demo) { p.stick.x = clamp(inp.x + inp.ax * .6, -1, 1); p.stick.y = clamp(inp.y + inp.ay * .6, -1, 1); if (!p.arm && !M.toss) { p.stick.x = inp.x; p.stick.y = inp.y; } const ang = cm.tuneOf(cfg.cams, cfg.cam).a; if (ang) { const [x, y] = cm.steer(p.stick.x, p.stick.y, ang); p.stick.x = clamp(x, -1, 1); p.stick.y = clamp(y, -1, 1); } p.sprint = inp.sprint; }
+      const p = M.p[0]; if (!M.demo && !film) { p.stick.x = clamp(inp.x + inp.ax * .6, -1, 1); p.stick.y = clamp(inp.y + inp.ay * .6, -1, 1); if (!p.arm && !M.toss) { p.stick.x = inp.x; p.stick.y = inp.y; } const ang = cm.tuneOf(cfg.cams, cfg.cam).a; if (ang) { const [x, y] = cm.steer(p.stick.x, p.stick.y, ang); p.stick.x = clamp(x, -1, 1); p.stick.y = clamp(y, -1, 1); } p.sprint = inp.sprint; }
       acc += dt * (M.demo ? 1 : SPEEDS[duel ? duel.speed : lesson ? 0 : cfg.speed]); while (acc >= DT) { acc -= DT; duel ? duel.step() : M.step(); if (M.o && !M.demo && (M.n = (M.n || 0) + 1) % 2 === 0) { rec.push(M.snap()); if (rec.length > 5400) rec.shift(); } }
-      if (lesson) tickLesson(dt); if (M.phase === 'over') { tickTV(dt); if (!sweep) pauseAfter -= dt; if (pauseAfter <= 0) nextPoint(); }
+      if (film) tickFilm(dt); if (lesson) tickLesson(dt); if (M.phase === 'over') { tickTV(dt); if (!sweep) pauseAfter -= dt; if (pauseAfter <= 0) nextPoint(); }
     }
     if (duel) { netTell(performance.now()); roomSend(); }
     if (!M) return;
     const s = M.snap(); if (M.show) tickShow(s, dt); else ballM.visible = trail.visible = true; if (mode === 'intro') tickIntro(s, dt); if (!M) return; if (mode === 'cup') tickCup(s, dt);
-    drawSnap(s, dt); if (run && !M.demo && life.kids.on) { life.kids.step(dt, M.phase === 'over' ? M.phaseT : -1, M.ball, cam.position); if (life.kids.taken) blob.visible = ballM.visible = trail.visible = false; } if (M.show || mode === 'intro' || mode === 'cup') blob.visible = ballM.visible; aimCam(camOn ? cfg.cam : mode === 'menu' ? menuCam : mode === 'results' ? 20 : mode === 'cup' ? 23 : mode === 'intro' ? introCam() : cfg.cam, s, dt, camSnap); camSnap = false;
+    drawSnap(s, dt); if (run && !M.demo && life.kids.on) { life.kids.step(dt, M.phase === 'over' ? M.phaseT : -1, M.ball, cam.position); if (life.kids.taken) blob.visible = ballM.visible = trail.visible = false; } if (M.show || mode === 'intro' || mode === 'cup') blob.visible = ballM.visible; aimCam(camOn ? cfg.cam : mode === 'menu' ? menuCam : mode === 'results' ? 20 : mode === 'cup' ? 23 : mode === 'intro' ? introCam() : film ? film.cam : cfg.cam, s, dt, camSnap); camSnap = false;
     if (run && !M.demo) { const v = Math.hypot(s.p[0].vx, s.p[0].vz), q = Math.floor(s.p[0].ph / 1.05); if (q !== stepPh) { stepPh = q; if (v > 1.4) snd.step(M.o.court.surf, .03 + v * .012); } }
     const g = !M.demo && mode !== 'intro' && M.gauge(0), G = $('#gauge'); G.classList.toggle('on', !!g); if (g) { G.classList.toggle('serve', !!g.serve); G.firstElementChild.style.width = `calc(${g.v * 100}% - 4px)`; if (g.serve) G.lastElementChild.style.left = g.sweet * 100 + '%'; }
     if (ring.visible) ring.scale.setScalar(1 + Math.sin(time * 9) * .1);
@@ -792,4 +815,4 @@ if (cfg.kit) { await loadExtra(PLAYERS[cfg.kit.f].id); wear(); picQ.add(ME); } a
 bindTouch(document); resize(); setVenue(COURTS[0].id); home(); applyVol(); listen(); requestAnimationFrame(frame);
 const cast = (async () => { for (const p of PLAYERS) if (!here(p.id)) await preload([p.id]); showKey = ''; if (mode === 'menu' && M?.show) setMen(M.p[0].d, M.p[1].d); })();
 follow(nat?.link?.() || (/^#j=(\d{6})$/.exec(location.hash) || [])[1]);
-window.__game = { cast, blurs, get men() { return men; }, guide, advise, project: (x, y, z) => { const v = new T.Vector3(x, y, z).project(cam); return [(v.x + 1) / 2 * innerWidth, (1 - v.y) / 2 * innerHeight]; }, duoTest: n => { friends = ['duo-friends', 'duo-duels', 'duo-invite'].includes(n) ? [{ u: 'x', n: 'Maximilienne', p: 4 }, { u: 'y', n: 'Léo', p: 1 }] : []; duelsOf = n === 'duo-duels' ? 0 : null; inv = null; localStorage.setItem('ldf.duo', '{"x":{"w":12,"l":9}}'); localStorage.setItem('ldf.hist', JSON.stringify(Array.from({ length: 9 }, (_, i) => ({ t: 1.76e12 - i * 9e7, u: 'x', w: i < 3 ? 1 : 0, sc: i % 2 ? '4-2' : '6-4  3-6  7-5', c: i % 5, top: [198, 204], ace: [2, 1], long: 17 })))); duo = { friends: '', duels: '', invite: 'host' }[n.slice(4)] ?? n.slice(4); if (n === 'duo-invite') { inv = friends[0]; invS = 'away'; } duel = null; foe = { v: PROTO, x: 1, ser: 1, hw: 1, hp: 1, n: 'Maximilienne', p: 4, rd: true, id: 0 }; typed = '482'; duoErr = duo ? '' : ERR.noway; room = duo === 'host' || duo === 'lobby' ? { code: '482913', state: duo === 'host' ? 'open' : 'linked', host: true, linked: duo === 'lobby', close() { }, send() { } } : null; if (cfg.me === 4) cfg.me = 0; duoScreen(); }, results, get net() { return { voice, series, follow, friends, inv, invS, ask, bell, myId, room, foe, duel, duo, rtt }; }, get tab() { return tab; }, get tv() { return { tv, rp, wp: !!sweep, stats: !$('#stats').hidden }; }, life, plan, music: snd.musicState, get venue() { return venue; }, snd, get drill() { return drill; }, get lesson() { return lesson; }, startLesson, profile, get career() { return loadCar(); }, results, startDrill, next: () => nextPoint(), carScreen, ceremony, endIntro, who, recap, get shown() { return demoS; }, get M() { return M; }, get mode() { return mode; }, get men() { return men; }, cfg, tick, play, setup, view: (p, t, f, k = 0) => { for (let i = 0; i < 60; i++) venue.tick(time, k, ballM.position); if (cam.view?.enabled) cam.clearViewOffset(); cam.position.set(...p); cam.fov = f; cam.near = .05; cam.updateProjectionMatrix(); cam.lookAt(...t); gl.render(venue.scene, cam); }, info: () => gl.info.render, home, openReplay, openClose, side: (k = 1) => { const x = men[0].root.position.x; cam.position.set(x + 1.1 * k, 1.3, 8.2); cam.lookAt(x, .95, 12.4); cam.fov = 44; cam.updateProjectionMatrix(); gl.render(venue.scene, cam); }, info: () => gl.info.render, get camera() { return { p: cam.position.toArray(), fov: cam.fov, near: cam.near, fr, rp, tune: cm.tuneOf(cfg.cams, cfg.cam), on: camOn }; }, camScreen, camOpen, setCam: k => { cfg.cam = k; camSnap = true; }, PLAYERS };
+window.__game = { cast, startFilm, get film() { return film; }, blurs, get men() { return men; }, guide, advise, project: (x, y, z) => { const v = new T.Vector3(x, y, z).project(cam); return [(v.x + 1) / 2 * innerWidth, (1 - v.y) / 2 * innerHeight]; }, duoTest: n => { friends = ['duo-friends', 'duo-duels', 'duo-invite'].includes(n) ? [{ u: 'x', n: 'Maximilienne', p: 4 }, { u: 'y', n: 'Léo', p: 1 }] : []; duelsOf = n === 'duo-duels' ? 0 : null; inv = null; localStorage.setItem('ldf.duo', '{"x":{"w":12,"l":9}}'); localStorage.setItem('ldf.hist', JSON.stringify(Array.from({ length: 9 }, (_, i) => ({ t: 1.76e12 - i * 9e7, u: 'x', w: i < 3 ? 1 : 0, sc: i % 2 ? '4-2' : '6-4  3-6  7-5', c: i % 5, top: [198, 204], ace: [2, 1], long: 17 })))); duo = { friends: '', duels: '', invite: 'host' }[n.slice(4)] ?? n.slice(4); if (n === 'duo-invite') { inv = friends[0]; invS = 'away'; } duel = null; foe = { v: PROTO, x: 1, ser: 1, hw: 1, hp: 1, n: 'Maximilienne', p: 4, rd: true, id: 0 }; typed = '482'; duoErr = duo ? '' : ERR.noway; room = duo === 'host' || duo === 'lobby' ? { code: '482913', state: duo === 'host' ? 'open' : 'linked', host: true, linked: duo === 'lobby', close() { }, send() { } } : null; if (cfg.me === 4) cfg.me = 0; duoScreen(); }, results, get net() { return { voice, series, follow, friends, inv, invS, ask, bell, myId, room, foe, duel, duo, rtt }; }, get tab() { return tab; }, get tv() { return { tv, rp, wp: !!sweep, stats: !$('#stats').hidden }; }, life, plan, music: snd.musicState, get venue() { return venue; }, snd, get drill() { return drill; }, get lesson() { return lesson; }, startLesson, profile, get career() { return loadCar(); }, results, startDrill, next: () => nextPoint(), carScreen, ceremony, endIntro, who, recap, get shown() { return demoS; }, get M() { return M; }, get mode() { return mode; }, get men() { return men; }, cfg, tick, play, setup, view: (p, t, f, k = 0) => { for (let i = 0; i < 60; i++) venue.tick(time, k, ballM.position); if (cam.view?.enabled) cam.clearViewOffset(); cam.position.set(...p); cam.fov = f; cam.near = .05; cam.updateProjectionMatrix(); cam.lookAt(...t); gl.render(venue.scene, cam); }, info: () => gl.info.render, home, openReplay, openClose, side: (k = 1) => { const x = men[0].root.position.x; cam.position.set(x + 1.1 * k, 1.3, 8.2); cam.lookAt(x, .95, 12.4); cam.fov = 44; cam.updateProjectionMatrix(); gl.render(venue.scene, cam); }, info: () => gl.info.render, get camera() { return { p: cam.position.toArray(), fov: cam.fov, near: cam.near, fr, rp, tune: cm.tuneOf(cfg.cams, cfg.cam), on: camOn }; }, camScreen, camOpen, setCam: k => { cfg.cam = k; camSnap = true; }, PLAYERS };
