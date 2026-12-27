@@ -71,21 +71,23 @@ const K = {
     .16: { R: [.22, 1.56, -.5], D: [.35, .85, -.4], N: [.8, -.1, .3], L: [-.6, 1.16, .38], hip: -.05, w: -.2, two: 0 }, .3: { R: [.5, 1.62, -.2], D: [.5, .75, .35], N: [.8, 0, -.4], L: [-.56, 1.14, .34], hip: .05, w: .08, two: 0 }, .4: { R: [.42, 1.42, -.3], D: [.3, .9, .1], N: [.5, 0, -.8], w: .06, two: .1 } }),
   serve2: over(SERVE, { '-.62': { fr: [.02, 0, .2] }, '-.42': { fr: [-.12, 0, .02] }, '-.13': { fr: [-.12, 0, .02] }, 0: { fr: [-.08, .04, .14] } }),
   // Volleys: short, in front, a step into the ball, hardly any finish.
-  fhvol: {
-    '-.42': { R: [.28, 1.16, -.34], D: [.1, .95, -.2], w: .25, hip: .15, two: .3 },
-    '-.2': { R: [.42, 1.26, -.24], D: [.42, .88, .08], N: [.15, .15, -1], L: [-.1, 1.2, -.44], hip: .25, w: .5, c: .2, l: .2, two: 0, m: [.05, .02] },
-    '-.1': { R: [.46, 1.22, -.24], D: [.55, .8, .08], N: [.1, .18, -1], w: .42, hip: .15, two: 0, fl: [.06, .05, -.16] },
-    0: { ball: 1, D: [.74, .62, -.1], N: [0, .16, -1], L: [-.32, 1.14, -.3], hip: .08, w: .25, c: .19, l: .24, two: 0, m: [.04, -.14], fl: [.08, 0, -.34], hr: .5 },
-    .09: { R: [.36, 1.08, -.64], D: [.62, .6, -.42], N: [-.1, .3, -1], w: .12, two: 0, m: [.02, -.18] },
-    .24: { R: [.28, 1.04, -.6], D: [.3, .75, -.5], N: [0, .2, -1], hip: 0, w: .05, c: .16, two: .1, m: [0, -.12], fl: [.05, 0, -.22], hr: .4 },
+  fhvol: { // both arms stay in front: the free hand points under the ball, the hitting arm lengthens through it
+    '-.42': { R: [.27, 1.16, -.38], D: [.12, .95, -.12], L: [.02, 1.22, -.52], w: .3, hip: .18, c: .2, l: .26, two: .2 },
+    '-.2': { R: [.42, 1.26, -.24], D: [.34, .9, .2], N: [.2, .15, -1], L: [.04, 1.18, -.62], hip: .32, w: .64, c: .26, l: .26, two: 0, m: [.07, .03], hl: .3 },
+    '-.1': { R: [.46, 1.22, -.26], D: [.5, .82, .16], N: [.12, .18, -1], L: [0, 1.14, -.64], w: .54, hip: .24, two: 0, fl: [.06, .06, -.2] },
+    0: { ball: 1, D: [.74, .6, -.14], N: [0, .16, -1], L: [-.1, 1.12, -.56], hip: .08, w: .24, c: .28, l: .32, two: 0, m: [.04, -.17], fl: [.06, 0, -.42], hr: .6 },
+    .09: { R: [.35, 1.08, -.72], D: [.66, .42, -.56], N: [-.2, .32, -1], L: [-.2, 1.16, -.46], w: .02, two: 0, m: [.02, -.2] },
+    .2: { R: [.24, 1.08, -.74], D: [.42, .42, -.78], N: [-.2, .3, -1], L: [-.24, 1.2, -.38], hip: -.04, w: -.14, c: .25, l: .3, two: 0, m: [0, -.18], fl: [.05, 0, -.34], hr: .6 },
+    .36: { R: [.18, 1.04, -.56], D: [.0, .66, -.6], N: [0, .15, -1], L: [-.16, 1.12, -.44], w: -.04, c: .18, two: .3, fl: [.03, .03, -.14], hr: .3 },
   },
-  bhvol: {
-    '-.42': { R: [-.12, 1.16, -.36], D: [-.2, .95, -.15], w: -.3, hip: -.2, two: .4 },
-    '-.2': { R: [-.26, 1.28, -.2], D: [-.42, .88, .1], N: [-.15, .15, -1], L: [-.34, 1.32, -.06], hip: -.3, w: -.65, c: .2, l: .2, two: 0, m: [-.05, .02] },
-    '-.1': { R: [-.32, 1.24, -.22], D: [-.55, .8, .08], N: [-.1, .18, -1], L: [-.38, 1.24, -.02], w: -.6, hip: -.25, two: 0, fr: [-.06, .05, -.16] },
-    0: { ball: 1, D: [-.74, .62, -.1], N: [0, .16, -1], L: [-.42, 1.1, .06], hip: -.18, w: -.45, c: .19, l: .24, two: 0, m: [-.04, -.14], fr: [-.1, 0, -.36], hl: .5 },
-    .09: { R: [-.1, 1.08, -.64], D: [-.6, .6, -.45], N: [.1, .3, -1], w: -.3, two: 0, m: [-.02, -.18] },
-    .24: { R: [.06, 1.04, -.58], D: [-.3, .75, -.5], N: [0, .2, -1], L: [-.36, 1.08, -.05], hip: -.05, w: -.12, c: .16, two: .1, m: [0, -.12], fr: [-.06, 0, -.22], hl: .4 },
+  bhvol: { // the free hand carries the throat by the far shoulder, then the racquet cuts across and the arms open
+    '-.42': { R: [-.12, 1.14, -.36], D: [-.24, .95, -.1], L: [-.2, 1.4, -.38], w: -.36, hip: -.22, c: .2, l: .24, two: 0 },
+    '-.2': { R: [-.25, 1.24, -.2], D: [-.36, .9, .22], N: [-.2, .15, -1], L: [-.36, 1.5, -.13], hip: -.42, w: -.86, c: .26, l: .22, two: 0, m: [-.08, .03], hr: .3 },
+    '-.1': { R: [-.3, 1.24, -.22], D: [-.52, .82, .14], N: [-.12, .2, -1], L: [-.44, 1.46, -.1], w: -.78, hip: -.36, two: 0, fr: [-.08, .06, -.22] },
+    0: { ball: 1, D: [-.78, .56, -.12], N: [0, .22, -1], L: [-.58, 1.34, .04], hip: -.24, w: -.5, c: .28, l: .3, two: 0, m: [-.05, -.17], fr: [-.12, 0, -.44], hl: .6 },
+    .09: { R: [.06, 1.0, -.68], D: [-.8, .16, -.5], N: [0, .5, -1], L: [-.66, 1.24, .1], w: -.36, two: 0, m: [-.02, -.2] },
+    .2: { R: [.32, 1.02, -.56], D: [-.86, .06, -.46], N: [.05, .5, -1], L: [-.68, 1.18, .06], hip: -.12, w: -.16, c: .24, l: .28, two: 0, m: [0, -.18], fr: [-.1, 0, -.36], hl: .6, E: [1, -.3, .2] },
+    .36: { R: [.22, 1.02, -.5], D: [-.56, .5, -.5], N: [0, .15, -1], L: [-.36, 1.1, -.24], w: -.04, c: .18, two: .2, fr: [-.04, .03, -.14], hl: .3 },
   },
   smash: over(early, {
     '-.34': { R: [.46, 1.48, .1], D: [.1, .95, .2], N: [.4, 0, -.9] },
@@ -113,7 +115,7 @@ export const read = b => b && { low: lim((.8 - b[1]) / .45), high: lim((b[1] - 1
 export function pose(name, u, ball, out, g = {}, pw = .5) {
   const T = TR[name], R = [0, 0, 0], KD = K[name][0].D, D = [...KD], over = name[0] === 's', sd = over ? 0 : name[0] === 'b' ? -1 : 1, q = over ? null : read(ball);
   if (q) { // the racquet head drops for a low ball, rises for a high one, and tucks in when the ball is on the body
-    const l = Math.hypot(...D); for (let j = 0; j < 3; j++) D[j] /= l; D[1] += q.high * .45 - q.low * .42; D[2] += q.late * .45; const j = q.jam * .5; D[0] += (sd * .5 - D[0]) * j; D[1] += ((ball[1] > 1.15 ? .8 : -.75) - D[1]) * j;
+    const l = Math.hypot(...D); for (let j = 0; j < 3; j++) D[j] /= l; D[1] += q.high * .45 - q.low * (name.endsWith('vol') ? .8 : .42); D[2] += q.late * .45; const j = q.jam * .5; D[0] += (sd * .5 - D[0]) * j; D[1] += ((ball[1] > 1.15 ? .8 : -.75) - D[1]) * j;
   }
   if (ball) { const l = Math.hypot(...D); for (let j = 0; j < 3; j++) R[j] = ball[j] - D[j] / l * .485; }
   for (let c = 0; c < SIZE; c++) {
@@ -126,13 +128,19 @@ export function pose(name, u, ball, out, g = {}, pw = .5) {
   const back = bell(u, -.6, -.35, -.12, -.01), amp = 1 + ((g.amp || 1) * (.9 + pw * .2) - 1) * back; if (amp !== 1 && !over) { out[AT.R] *= amp; if (out[AT.R + 2] > 0) out[AT.R + 2] *= amp; if (amp < 1) out[AT.R + 1] += (1.05 - out[AT.R + 1]) * (1 - amp); }
   const turn = .88 + pw * .24; out[AT.w] *= mixb(1, turn, back + bell(u, .02, .15, .35, .55)); out[AT.hip] *= mixb(1, turn, back + bell(u, .02, .15, .35, .55));
   if (q) {
-    const e = bell(u, -.24, -.03, .05, .4), add = (c, v, i = 0) => { out[AT[c] + i] += v * e; }, side = sd > 0 ? 'fr' : 'fl';
-    add('c', q.low * .24 + q.wide * .1 - q.high * .07); add('l', q.low * .16); add('h', (q.high * .1 + (q.low ? 0 : lim((pw - .6) / .4) * .06)) * (1 - q.wide) * (name.endsWith('vol') ? 0 : 1));
+    const e = bell(u, -.24, -.03, .05, .4), add = (c, v, i = 0) => { out[AT[c] + i] += v * e; }, side = sd > 0 ? 'fr' : 'fl', vol = name.endsWith('vol');
+    add('c', q.low * (vol ? .16 : .24) + q.wide * (vol ? .04 : .1) - q.high * .07); add('l', q.low * .16); add('h', (q.high * .1 + (q.low ? 0 : lim((pw - .6) / .4) * .06)) * (1 - q.wide) * (vol ? 0 : 1));
     add('b', sd * (q.wide * .3 - q.jam * .2)); add('m', sd * (q.wide * .2 - q.jam * .12)); add(side, sd * q.wide * .3); add('w', sd * q.late * .4); add(sd > 0 ? 'hl' : 'hr', q.wide * .7); // a lunge: the outside foot reaches, the other one drags
     if (sd < 0) { // the hitting shoulder is on the far side: turn and lean further, let go with the other hand
       add('w', -q.wide * .5 - q.low * .12); add('b', -q.wide * .22 - q.low * .16); add('m', -q.wide * .3 - q.low * .1); add('fl', -q.wide * .22); add('m', -q.low * .1 - q.wide * .06, 1); add('c', q.low * .06); add('h', q.high * .06); out[AT.two] *= 1 - q.wide * e;
     }
     out[AT.D + 1] += q.low * bell(u, .03, .1, .2, .4) * .2;
+    if (vol) { // no time for a loop: the racquet is prepared, and finishes, at about the height of the ball
+      const near = lim(Math.abs(u) / .1), all = bell(u, -.42, -.18, .2, .42) * lim(Math.abs(ball[1] - 1.2) / .1), dy = Math.max(-.8, Math.min(.5, ball[1] - 1.2)) * all, s = near * near * (3 - 2 * near);
+      out[AT.R + 1] += dy * .6 * s; out[AT.D + 1] -= q.low * .5 * all * s; out[AT.L + 1] += dy * .55;
+      if (sd > 0) { add('b', q.low * .12 + q.wide * .12); add('w', q.low * .1); }
+      if (sd < 0) { out[AT.L] -= q.wide * .12 * e; out[AT.L + 1] -= q.wide * .2 * e; out[AT.L + 2] += q.wide * .3 * e; }
+    }
   }
   return out;
 }
