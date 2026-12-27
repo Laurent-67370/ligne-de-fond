@@ -2,7 +2,7 @@
 import * as T from '../vendor/three.module.min.js';
 
 const canvas = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return [c, c.getContext('2d')]; };
-const O = new T.Object3D(), W = new T.Vector3(), NM = 220, ND = 110;
+const O = new T.Object3D(), W = new T.Vector3(), NM = 520, ND = 110;
 const HUE = { clay: ['#c4805c', .5], grass: ['#c3cf8e', .34], hard: ['#c9ced6', .2], indoor: ['#c9ced6', .16] };
 
 export class Alive {
@@ -10,7 +10,7 @@ export class Alive {
     // Marks: a ring of flat quads, the oldest is replaced first
     const [c, x] = canvas(64, 16), G = x.createLinearGradient(0, 0, 64, 0); G.addColorStop(0, 'rgba(255,255,255,0)'); G.addColorStop(.12, 'rgba(255,255,255,.75)'); G.addColorStop(.8, '#fff'); G.addColorStop(1, 'rgba(255,255,255,0)');
     x.fillStyle = G; x.fillRect(0, 2, 64, 12); x.globalCompositeOperation = 'destination-out'; for (const y of [5, 9, 12]) { x.fillStyle = 'rgba(0,0,0,.35)'; x.fillRect(0, y, 64, 1); }
-    this.marks = new T.InstancedMesh(new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ map: new T.CanvasTexture(c), color: '#542713', transparent: true, opacity: .55, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), NM);
+    this.marks = new T.InstancedMesh(new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ map: new T.CanvasTexture(c), color: '#542713', transparent: true, opacity: .44, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), NM);
     this.marks.frustumCulled = false; this.marks.renderOrder = 1; this.sl = [0, 1].map(() => [null, null]);
     // Dust: soft discs that grow and fade
     const g = new T.BufferGeometry(); this.P = new Float32Array(ND * 3); this.A = new Float32Array(ND * 2); this.C = new Float32Array(ND * 3); this.V = new Float32Array(ND * 5); // velocity, age, life
@@ -18,7 +18,10 @@ export class Alive {
     this.u = { uH: { value: 400 } }; this.dustM = new T.Points(g, new T.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: this.u,
       vertexShader: 'attribute vec2 aS;attribute vec3 aC;varying float vA;varying vec3 vC;uniform float uH;void main(){vA=aS.y;vC=aC;vec4 p=modelViewMatrix*vec4(position,1.);gl_Position=projectionMatrix*p;gl_PointSize=min(180.,aS.x*uH*projectionMatrix[1][1]/max(.1,-p.z));if(aS.y<=0.)gl_Position=vec4(2.,2.,2.,1.);}',
       fragmentShader: 'varying float vA;varying vec3 vC;void main(){float d=length(gl_PointCoord-.5)*2.;gl_FragColor=vec4(vC,vA*pow(max(0.,1.-d),1.4));\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}' })); this.dustM.frustumCulled = false; this.dustM.renderOrder = 3;
-    this.kids = new Kids(parent); parent.add(this.marks, this.dustM); this.hue = new T.Color(); this.clear();
+    // Where a foot is close to the ground the light does not get in
+    const [fc, fx] = canvas(32, 32), fg = fx.createRadialGradient(16, 16, 1, 16, 16, 16); fg.addColorStop(0, 'rgba(0,0,0,.75)'); fg.addColorStop(.45, 'rgba(0,0,0,.42)'); fg.addColorStop(1, 'rgba(0,0,0,0)'); fx.fillStyle = fg; fx.fillRect(0, 0, 32, 32);
+    this.near = new T.InstancedMesh(new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ map: new T.CanvasTexture(fc), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }), 4); this.near.frustumCulled = false; this.near.renderOrder = 2; this.dn = [[0, 0], [0, 0]];
+    this.kids = new Kids(parent); parent.add(this.marks, this.near, this.dustM); this.hue = new T.Color(); this.clear();
   }
   /** A new match: a clean court. */
   clear() { this.mi = 0; O.scale.setScalar(0); O.updateMatrix(); for (let i = 0; i < NM; i++) this.marks.setMatrixAt(i, O.matrix); this.marks.instanceMatrix.needsUpdate = true; this.A.fill(0); this.V.fill(0); this.sl.forEach(s => s.fill(null)); this.kids.reset(true); }
@@ -38,6 +41,11 @@ export class Alive {
     men.forEach((m, j) => { for (let i = 0; i < 2; i++) {
       const s = this.sl[j]; if (!m.slide || !m.lock[i].on || dt > .2) { s[i] = null; continue; } W.copy(m.foot[i].position); m.root.localToWorld(W);
       if (this.surf === 'clay') { if (Math.random() < dt * 34) this.puff(W.x, 0, W.z, 1, .5, m.s.vx * .1, m.s.vz * .1); if (!live) continue; const q = s[i] ||= { x: W.x, z: W.z, i: -1 }, l = Math.hypot(W.x - q.x, W.z - q.z); if (l > 1.6) s[i] = null; else if (l > .1) { if (q.i < 0) q.i = this.mi++ % NM; this.#put(q.i, (W.x + q.x) / 2, (W.z + q.z) / 2, -Math.atan2(W.z - q.z, W.x - q.x), l + .24, .11); } } } });
+    men.forEach((m, j) => { for (let i = 0; i < 2; i++) {
+      W.copy(m.foot[i].position); const h = W.y; m.root.localToWorld(W); const k = Math.max(0, 1 - Math.max(0, h) / .16), v = Math.hypot(m.s.vx, m.s.vz), a = v > .6 ? -Math.atan2(m.s.vz * (m.root.rotation.y ? -1 : 1), m.s.vx * (m.root.rotation.y ? -1 : 1)) : Math.PI / 2;
+      O.position.set(W.x, .005, W.z); O.rotation.set(0, a, 0); O.scale.set(.46 * k, 1, .3 * k); O.updateMatrix(); this.near.setMatrixAt(j * 2 + i, O.matrix);
+      const on = m.lock[i].on ? 1 : 0; if (on && !this.dn[j][i] && live && !m.slide && v > 1.6 && this.surf === 'clay' && dt < .2) this.#put(this.mi++ % NM, W.x, W.z, a, .27, .085); this.dn[j][i] = on;
+    } }); this.near.instanceMatrix.needsUpdate = true;
     for (let i = 0; i < ND; i++) { const v = i * 5, p = i * 3; if (!V[v + 4]) continue; V[v + 3] += dt; const u = V[v + 3] / V[v + 4]; if (u >= 1) { V[v + 4] = 0; A[i * 2 + 1] = 0; continue; } const f = Math.exp(-dt * 3.2); V[v] *= f; V[v + 1] = V[v + 1] * f - dt * .25; V[v + 2] *= f; P[p] += V[v] * dt; P[p + 1] = Math.max(.02, P[p + 1] + V[v + 1] * dt); P[p + 2] += V[v + 2] * dt; A[i * 2] = .09 + u * .34; A[i * 2 + 1] = this.al * (1 - u) * Math.min(1, u * 9 + .3); }
     const a = this.dustM.geometry.attributes; a.position.needsUpdate = a.aS.needsUpdate = a.aC.needsUpdate = true;
   }

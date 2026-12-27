@@ -392,7 +392,7 @@ export class Match {
   #mood(p) { return this.phase === 'over' && this.end?.kind === 'point' ? (this.end.w === p.i ? 1 : -1) : 0; }
   snap() {
     const b = this.ball, F = this.fix;
-    return { t: this.t, b: [b.x + F[0], b.y + F[1], b.z + F[2]], p: this.p.map(p => p.rs ? { ...p.rs, mood: this.#mood(p) } : ({ x: p.x, z: p.z, vx: p.vx, vz: p.vz, ph: p.ph, prep: p.prep, ty: p.arm?.type, mood: this.#mood(p),
+    return { t: this.t, w: [b.wx, b.wy, b.wz], b: [b.x + F[0], b.y + F[1], b.z + F[2]], p: this.p.map(p => p.rs ? { ...p.rs, mood: this.#mood(p) } : ({ x: p.x, z: p.z, vx: p.vx, vz: p.vz, ph: p.ph, prep: p.prep, ty: p.arm?.type, mood: this.#mood(p),
       h: p.plan ? p.plan.over ? 2 : p.plan.h : 1, split: this.t - p.split, toss: this.phase === 'serve' && this.score.server === p.i ? (this.toss ? this.phaseT : -1) : -2,
       s: p.swing ? { k: p.swing.kind, u: this.t - p.swing.tc, x: p.swing.bx, y: p.swing.by, z: p.swing.bz, ty: p.swing.arm?.type, v: !!p.swing.b0, pw: p.swing.arm?.power ?? .7 } : null })) };
   }

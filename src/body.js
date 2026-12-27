@@ -1,5 +1,6 @@
 // Loads the players built by tools/bodies/build.py and turns them into skinned meshes.
 import * as T from '../vendor/three.module.min.js';
+import { twoLevels } from './lean.js';
 import { clothPlaces, decorate, skinPic, hairGeo, glasses, girth, seam, keep } from './custom.js';
 
 const DIR = 'assets/players/', cache = {}, V = a => new T.Vector3(...a);
@@ -78,12 +79,14 @@ export function makeBody(d, root) {
   const S = o => new T.MeshStandardMaterial(o), mats = {
     skin: S({ map: x ? canvasTex(skinPic(d, x, pics[d.id + '-bare'], pics[d.id + '-masks'])) : tex(d.id + '-skin'), vertexColors: true, roughness: .5 }), cloth: S({ map: d.look ? dye(d, geos.cloth, j) : tex(d.id + '-cloth'), normalMap: tex(d.id + '-folds', false), roughness: .88, side: T.DoubleSide }),
     plain: S({ vertexColors: true, roughness: .62 }), eyes: S({ map: tex('eye'), roughness: .12 }),
-    hair: S({ map: tex('strands', false, true), vertexColors: true, color: d.hair, roughness: .68, alphaTest: .2, side: T.DoubleSide }) };
+    hair: S({ map: tex('strands', false, true), vertexColors: true, color: d.hair, roughness: .68, alphaTest: .2, alphaToCoverage: true, side: T.DoubleSide }) };
   mats.tail = mats.hair; mats.tie = mats.plain;
   // The iris is the only saturated part of the eye texture: tint it.
   mats.eyes.onBeforeCompile = s => { s.uniforms.iris = { value: V(m.iris) }; s.fragmentShader = s.fragmentShader.replace('void main() {', 'uniform vec3 iris;\nvoid main() {').replace('#include <map_fragment>', '#include <map_fragment>\nfloat sat = smoothstep(.45, .8, 1. - diffuseColor.b / max(diffuseColor.r, .001)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(.6, .3, .1))) * iris * 1.5, sat);'); };
   // Light bleeding through the skin: warm, soft terminator.
-  mats.skin.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', 'float rim = pow(1. - saturate(dot(normal, normalize(vViewPosition))), 3.); outgoingLight += diffuseColor.rgb * (vec3(.05, .018, .012) + rim * vec3(.10, .05, .035)) * (.3 + reflectedLight.directDiffuse + reflectedLight.indirectDiffuse);\n#include <opaque_fragment>'); };
+  mats.skin.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', 'float rim = pow(1. - saturate(dot(normal, normalize(vViewPosition))), 3.); outgoingLight += reflectedLight.indirectDiffuse * .75; outgoingLight += diffuseColor.rgb * (vec3(.05, .018, .012) + rim * vec3(.10, .05, .035)) * (.3 + reflectedLight.directDiffuse + reflectedLight.indirectDiffuse);\n#include <opaque_fragment>'); };
+  // Light sent back by the court: without it the side away from the sun is far too dark.
+  for (const k of ['cloth', 'plain', 'hair']) { mats[k].onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', 'outgoingLight += reflectedLight.indirectDiffuse * .5;\n#include <opaque_fragment>'); }; mats[k].customProgramCacheKey = () => 'lit'; }
   // Bind pose
   const bones = Array.from({ length: 21 }, () => { const o = new T.Bone(); root.add(o); return o; }), bind = bones.map(() => ({ p: V([0, 0, 0]), q: new T.Quaternion() })), up = V([0, 1, 0]);
   const mid = j.hip[0].clone().add(j.hip[1]).multiplyScalar(.5), pole = [0, 1].map(i => bend(j.sh[i], j.elb[i], j.wr[i]));
@@ -97,7 +100,7 @@ export function makeBody(d, root) {
   const one = V([1, 1, 1]), sk = new T.Skeleton(bones, bind.map(b => new T.Matrix4().compose(b.p, b.q, one).invert())), I = new T.Matrix4(), meshes = {};
   for (const [n, g] of Object.entries(geos)) {
     if (x && K.x && n === 'plain') beheaded(g); if (d.look && (n === 'plain' || n === 'tie')) dyeParts(g, d, n === 'tie'); if (n === 'tail' || n === 'tie') { meshes[n] = new T.Mesh(g, mats[n]); meshes[n].castShadow = true; continue; }
-    const o = meshes[n] = new T.SkinnedMesh(g, mats[n]); o.bind(sk, I); o.frustumCulled = false; o.castShadow = n !== 'eyes'; o.receiveShadow = n === 'skin' || n === 'cloth'; root.add(o);
+    const o = meshes[n] = new T.SkinnedMesh(g, mats[n]); o.bind(sk, I); o.frustumCulled = false; o.castShadow = n !== 'eyes'; o.receiveShadow = n === 'skin' || n === 'cloth'; root.add(o); if (n === 'skin' || n === 'cloth' || n === 'plain') twoLevels(o);
   }
   let still = false; if (x) { // hair, headgear and glasses follow the head
     const head = new T.Group(), put = (n, g, mt) => { const o = meshes[n] = new T.Mesh(g, mt); o.castShadow = true; return o; }; head.position.copy(j.head).negate(); bones[B.head].add(head);
@@ -106,7 +109,7 @@ export function makeBody(d, root) {
   }
   let tail = null; if (meshes.tail) { tail = new T.Group(); tail.add(meshes.tail, meshes.tie); tail.still = still; tail.position.copy(V(m.tie)).sub(j.head); bones[B.head].add(tail); }
   const inv = q => q.clone().invert(), len = (a, b) => a.distanceTo(b);
-  return { bones, tail, face: meshes.skin.morphTargetInfluences || [0, 0, 0], mats: Object.values(mats), hs: m.hs * (K ? 1 + (K.s - 2) * .026 : 1), hipY: mid.y, hip: Math.abs(j.hip[0].x), ank: j.ank[0].y, eye: m.eyeUp - j.head.y,
+  return { bones, tail, skin: mats.skin, face: meshes.skin.morphTargetInfluences || [0, 0, 0], mats: Object.values(mats), hs: m.hs * (K ? 1 + (K.s - 2) * .026 : 1), hipY: mid.y, hip: Math.abs(j.hip[0].x), ank: j.ank[0].y, eye: m.eyeUp - j.head.y,
     th: len(j.hip[0], j.knee[0]), shn: len(j.knee[0], j.ank[0]), up: len(j.sh[0], j.elb[0]), fo: len(j.elb[0], j.wr[0]),
     toBelly: j.belly.clone().sub(mid), toChest: j.chest.clone().sub(j.belly), toNeck: j.neck.clone().sub(j.chest), toHead: j.head.clone().sub(j.neck), toClav: j.clav.map(p => p.clone().sub(j.chest)), toSh: j.sh.map(p => p.clone().sub(j.chest)),
     grip: [0, 1].map(i => j.grip[i].clone().sub(j.wr[i]).applyQuaternion(inv(bind[B.haR + i].q))), twist: [0, 1].map(i => inv(bind[B.haR + i].q).multiply(bind[B.foR + i].q)),
