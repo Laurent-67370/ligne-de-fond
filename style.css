@@ -197,3 +197,8 @@ h1,h2{text-transform:uppercase;letter-spacing:.005em}.rail{background:linear-gra
 /* Sixteen players: small portraits in even rows */
 .pics.cast{grid-template-columns:repeat(9,1fr)}.pics.cast button{max-height:52px;border-width:2px}.pics.cast:not(:has(button:nth-child(17))){grid-template-columns:repeat(8,1fr)}
 @media (max-width:759px){.pics.cast,.pics.cast:not(:has(button:nth-child(17))){grid-template-columns:repeat(6,1fr)}}
+
+/* The microphone: crossed out when closed, a ring when the friend speaks */
+.mic{position:relative}.mic[hidden]{display:none!important}h2 .mic,.btns .mic{display:inline-flex;align-items:center;gap:7px;min-height:44px;padding:0 13px!important;border-radius:10px;font-size:15px;background:rgba(16,35,28,.7);border:1px solid rgba(246,239,224,.25);color:var(--cream)}h2 .mic{margin-left:auto}h2 .mic~.emo{margin-left:6px}.mic svg{width:22px;height:22px;fill:currentColor}
+.mic:not([aria-pressed=true])::after{content:"";position:absolute;width:27px;height:2.500px;border-radius:2px;background:#ff9d6b;transform:rotate(45deg);pointer-events:none}h2 .mic::after,.btns .mic::after{left:10px}.mic[aria-pressed=true]{background:var(--ball)!important;color:#10231c!important}#topbtns .mic[aria-pressed=true] svg{fill:#10231c}.mic.busy{opacity:.6}.mic.far{box-shadow:0 0 0 2px rgba(220,234,74,.45)}.mic.talk{box-shadow:0 0 0 4px var(--ball)}
+@media (max-width:759px){h2 .mic span{display:none}}

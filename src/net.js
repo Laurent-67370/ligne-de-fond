@@ -7,7 +7,7 @@ let lib = null; const load = () => lib ||= new Promise((ok, no) => { const s = d
 export class Room {
   /** code: null to open a room, or the code of a friend's. on: { state(name), data(object) }
    *  states: 'open' (code ready), 'linked', 'broken' (trying again), then finally 'none' (no such room), 'full', 'noway' (cannot reach the friend), 'offline', 'gone' */
-  constructor(code, on) { this.host = !code; this.code = code || ''; this.on = on; this.state = ''; this.token = String(rand(1e9)); this.gap = 0; this.dead = false; this.#start(); this.timer = setInterval(() => this.#watch(), 1000); }
+  constructor(code, on, patient = false) { this.patient = patient; /* came by a link: the friend may still be in the messaging app */ this.host = !code; this.code = code || ''; this.on = on; this.state = ''; this.token = String(rand(1e9)); this.gap = 0; this.dead = false; this.#start(); this.timer = setInterval(() => this.#watch(), 1000); }
   #set(s) { if (this.dead || this.state === s) return; this.state = s; if (['none', 'full', 'noway', 'offline', 'gone'].includes(s)) this.close(); this.on.state(s); }
   async #start() {
     let Peer; try { Peer = await load(); } catch { return this.#set('offline'); } if (this.dead) return;
@@ -22,7 +22,7 @@ export class Room {
     p.on('error', e => {
       if (this.dead || p !== this.peer) return;
       if (e.type === 'unavailable-id') { if (this.linked || this.opened) return this.#again(); this.code = ''; return this.#again(); }
-      if (e.type === 'peer-unavailable') { if (!this.linked) this.#set('none'); return; }
+      if (e.type === 'peer-unavailable') { if (!this.linked) { if (this.patient && this.gap < 21) setTimeout(() => !this.linked && this.#dial(), 2000); else this.#set('none'); } return; }
       if (['network', 'server-error', 'socket-error', 'socket-closed'].includes(e.type)) { if (this.conn?.open) return; if (this.linked || this.opened) return this.#again(); this.tries = (this.tries || 0) + 1; this.tries > 2 ? this.#set('offline') : this.#again(); }
     });
     if (this.host) p.on('open', () => { this.opened = true; });

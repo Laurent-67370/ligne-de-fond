@@ -1,9 +1,11 @@
 package com.lignedefond.game
 
+import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import android.os.VibrationEffect
@@ -16,6 +18,8 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import android.webkit.JavascriptInterface
+import android.webkit.PermissionRequest
+import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
@@ -39,6 +43,8 @@ class MainActivity : Activity() {
     private var voice: TextToSpeech? = null
     @Volatile private var voiceReady = false
     private val pad = mutableMapOf<String, Boolean>()
+    private var micRequest: PermissionRequest? = null
+    @Volatile private var pendingRoom = ""
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -69,9 +75,27 @@ class MainActivity : Activity() {
                 override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
                     request.url.host != "appassets.androidplatform.net"
             }
+            webChromeClient = object : WebChromeClient() {
+                // Talking to a friend: the game may use the microphone, and nothing else.
+                override fun onPermissionRequest(request: PermissionRequest) {
+                    val mic = request.origin.host == "appassets.androidplatform.net" &&
+                        request.resources.contentEquals(arrayOf(PermissionRequest.RESOURCE_AUDIO_CAPTURE))
+                    when {
+                        !mic -> request.deny()
+                        checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED -> request.grant(request.resources)
+                        else -> {
+                            micRequest?.deny(); micRequest = request
+                            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), MIC)
+                        }
+                    }
+                }
+
+                override fun onPermissionRequestCanceled(request: PermissionRequest) { if (micRequest == request) micRequest = null }
+            }
             addJavascriptInterface(Bridge(), "LigneNative")
         }
         setContentView(web)
+        readLink(intent)
         // The umpire speaks with the phone's own French voice, if it has one.
         voice = TextToSpeech(this) { status ->
             if (status == TextToSpeech.SUCCESS) {
@@ -83,6 +107,30 @@ class MainActivity : Activity() {
         if (savedInstanceState != null) web.restoreState(savedInstanceState)
         else web.loadUrl("https://appassets.androidplatform.net/assets/game/index.html")
         hideSystemBars()
+    }
+
+    // lignedefond://j/123456, from the page a friend's message leads to
+    private fun readLink(i: Intent?): String {
+        val u = i?.data ?: return ""
+        if (u.scheme != "lignedefond" || u.host != "j" || i.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return ""
+        val code = u.lastPathSegment?.takeIf { it.matches(Regex("[0-9]{6}")) } ?: return ""
+        i.data = null // once is enough, even if Android starts the screen again
+        pendingRoom = code
+        return code
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        val code = readLink(intent)
+        if (code.isNotEmpty()) js("window.__nativeLink && window.__nativeLink('$code')")
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode != MIC) return
+        val r = micRequest ?: return
+        micRequest = null
+        if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) r.grant(r.resources) else r.deny()
     }
 
     private fun hideSystemBars() {
@@ -212,6 +260,10 @@ class MainActivity : Activity() {
             }
         }
 
+        /** The room of the link that opened the game, once. */
+        @JavascriptInterface
+        fun link(): String = synchronized(this@MainActivity) { pendingRoom.also { pendingRoom = "" } }
+
         @JavascriptInterface
         fun share(text: String) = runOnUiThread {
             val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
@@ -228,4 +280,6 @@ class MainActivity : Activity() {
         @JavascriptInterface
         fun quit() = runOnUiThread { moveTaskToBack(true) }
     }
+
+    private companion object { const val MIC = 7 }
 }

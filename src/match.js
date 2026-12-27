@@ -16,7 +16,7 @@ export class Match {
     this.surf = SURFACES[o.court.surf];
     this.level = o.level;
     this.on = o.on || (() => {});
-    this.score = new Score(o.format, o.net ? o.first : o.practice ? 1 : this.rnd() < .5 ? 0 : 1);
+    this.score = new Score(o.format, o.net ? o.first : o.practice ? 1 : this.rnd() < .5 ? 0 : 1, o.give);
     this.ball = newBall(); this.t = 0; this.path = []; this.pathT = 0;
     this.p = [0, 1].map(i => this.#newPlayer(i));
     this.stats = [0, 1].map(() => ({ aces: 0, df: 0, winners: 0, errors: 0, points: 0, top: 0, first: 0, serves: 0 }));

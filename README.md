@@ -127,3 +127,10 @@ Calculs dans `src/camera.js`, contrôle avec `node tools/camera.mjs <dossier>`.
 - `src/guide.js` : les questions et leurs réponses (`HELP`), la visite guidée (`VISIT`), la lumière qui montre où toucher (`Guide`) et les conseils donnés entre deux points quand une même faute revient (`Coach`).
 - Une question peut mener à l'endroit concerné (`show`), à une leçon (`lesson`) ou à un défi (`drill`). En pause, l'aide ne quitte jamais le match.
 - Contrôle : `node tools/aide.mjs <dossier> [0-2]` suit toutes les questions, sur trois tailles d'écran.
+
+## Jouer ensemble : voix, lien, séries
+
+- **Voix** (`src/voice.js`) : une seconde liaison directe entre les deux téléphones, pour le son seul, négociée par les messages de la partie. Le micro est coupé au départ, se ferme quand on le coupe ou quand le jeu quitte l'écran, et rien n'est enregistré. Android n'accorde au jeu que le micro (`MainActivity.kt`).
+- **Lien** (`docs/index.html`) : la page publiée par GitHub Pages (Settings, Pages, branche `main`, dossier `/docs`) ouvre `lignedefond://j/<code>`. Le code reste après le `#` : il n'est pas envoyé au site. Tant que la page n'est pas en ligne, le message explique le code à taper.
+- **Séries et avantage** : choisis par celui qui crée la partie ; `Score` (`src/rules.js`) reçoit l'avance de chacun. Une version antérieure à la 3.2 joue toujours, sans ces options.
+- `PEER_DIR=<module peer> node tools/ensemble.mjs <dossier>` : tout cela entre deux copies du jeu, avec de faux micros.
