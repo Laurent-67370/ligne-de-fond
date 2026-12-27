@@ -12,7 +12,7 @@ import { Match } from './match.js';
 import { Duel } from './duel.js';
 import { Room, Bell } from './net.js';
 import { Athlete } from './athlete.js';
-import { preload, loadExtra, ready } from './body.js';
+import { preload, loadExtra, ready, detail } from './body.js';
 import { shirtPic } from './custom.js';
 await preload(PLAYERS.map(p => p.id));
 import { buildVenue, loadCrowd } from './venue.js';
@@ -39,7 +39,7 @@ const applyVol = () => { snd.vol.fx = VOL[cfg.fx]; snd.vol.crowd = VOL[cfg.crowd
 const gl = new T.WebGLRenderer({ canvas: $('#gl'), antialias: true, powerPreference: 'high-performance' });
 gl.toneMapping = T.ACESFilmicToneMapping; gl.toneMappingExposure = 1.02; gl.shadowMap.enabled = true; gl.shadowMap.type = T.PCFSoftShadowMap;
 const cam = new T.PerspectiveCamera(40, 2, .05, 400); const fluid = new Pace(cfg.res, v => { cfg.res = v; save(); resize(); });
-function resize() { const cap = [1, 1.6, 2.2][cfg.q]; gl.setPixelRatio(Math.min(devicePixelRatio || 1, cap) * fluid.res); gl.setSize(innerWidth, innerHeight, false); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); }
+function resize() { detail.fine = cfg.q > 0; const cap = [1, 1.6, 2.2][cfg.q]; gl.setPixelRatio(Math.min(devicePixelRatio || 1, cap) * fluid.res); gl.setSize(innerWidth, innerHeight, false); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); }
 addEventListener('resize', resize);
 let venue = null, venueKey = '', men = [], menKey = '';
 const props = new T.Group(), felt = new Ball(), ballM = felt.g;
@@ -75,7 +75,7 @@ const RCAMS = [{ n: 'Bord du filet' }, { n: 'Suivi de balle' }, { n: 'Fond oppos
 let fr = null, camOn = false; const cp = new T.Vector3(0, 9, 24), ct = new T.Vector3(), wp = new T.Vector3(), wt = new T.Vector3(); let shake = 0, orbit = 0, shiftX = 0;
 function aimCam(kind, s, dt, snap) {
   const tn = kind < 6 ? cm.tuneOf(cfg.cams, kind) : null, real = s.p[0];
-  const p = tn ? { ...real, x: real.x * tn.f / 100 } : real, b = s.b, asp = cam.aspect; let fov = 36, k = 5; const wide = clamp(1.95 / asp, 1, 2);
+  const p = tn ? { ...real, x: real.x * tn.f / 100 } : real, b = s.b, asp = cam.aspect; let fov = 36, k = 5; const wide = clamp(1.95 / asp, 1, 4.2);
   if (kind === 0) { // close: follows the player, and opens just enough to hold both of them, head to foot
     const f = s.p[1], dd = tn.d / 100, cz = clamp(p.z + 12.5 * dd, 16 * Math.min(1, dd), 27 * Math.max(1, dd)), H = 4.9 * tn.h / 100, lo = Math.atan(H / (cz - p.z)), hi = Math.atan((H - 2) / (cz - Math.min(f.z, -9))), top = hi - .075, bot = lo + .06, mid = (top + bot) / 2, x = p.x * .6 + f.x * .06;
     wp.set(x, H, cz); wt.set(p.x * .34 + f.x * .16, H - Math.tan(mid) * 20, cz - 20); fov = (bot - top) * 180 / Math.PI; k = 4;
@@ -96,8 +96,9 @@ function aimCam(kind, s, dt, snap) {
   let f = kind < 20 && kind !== 15 ? Math.min(75, fov * Math.sqrt(wide)) : fov; if (tn?.on) { f = Math.min(80, f * 100 / tn.z); cm.place(kind, tn, real, wp, wt); cm.keep(kind, real, wp, wt, f, asp); }
   const e = snap ? 1 : 1 - Math.exp(-dt * k); cp.lerp(wp, e); ct.lerp(wt, e); cam.position.copy(cp); if (shake > .001) { cam.position.x += (Math.random() - .5) * shake; cam.position.y += (Math.random() - .5) * shake; shake *= .86; }
   cam.lookAt(ct);
-  const st = kind > 20 && $('.stage')?.getBoundingClientRect(), off = st ? .5 - (st.left + st.width / 2) / innerWidth : 0; shiftX = snap ? off : mix(shiftX, off, e);
-  if (kind > 20) cam.setViewOffset(innerWidth, innerHeight, shiftX * innerWidth, 0, innerWidth, innerHeight); else if (cam.view?.enabled) { cam.clearViewOffset(); shiftX = 0; }
+  const st = kind > 20 && $('.stage')?.getBoundingClientRect(), off = st?.width ? .5 - (st.left + st.width / 2) / innerWidth : 0; shiftX = snap ? off : mix(shiftX, off, e);
+  const tall = st?.height && innerHeight > innerWidth, offY = tall ? .5 - (st.top + st.height * .44) / innerHeight : 0; if (tall) f = Math.min(80, fov * 1.05 * innerHeight / st.height); // a standing screen: the player above the menu
+  if (kind > 20) cam.setViewOffset(innerWidth, innerHeight, shiftX * innerWidth, offY * innerHeight, innerWidth, innerHeight); else if (cam.view?.enabled) { cam.clearViewOffset(); shiftX = 0; }
   // Behind the court there are stands and trees: whatever stands between the camera and the back of the court is not drawn.
   const nr = tn?.on || kind === 15 ? cm.nearest(cp, ct) : kind < 6 ? Math.max(.05, cp.z - 17.6) : .05; if (Math.abs(cam.fov - f) > .01 || Math.abs(cam.near - nr) > .01) { cam.near = nr; cam.fov = snap ? f : mix(cam.fov, f, e); cam.updateProjectionMatrix(); }
 }

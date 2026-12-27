@@ -96,6 +96,11 @@ Calculs dans `src/camera.js`, contrôle avec `node tools/camera.mjs <dossier>`.
 - **Musique des menus** (`src/audio.js`) : composée à la volée, muette pendant les matchs.
 - Contrôle : `node tools/tv.mjs <dossier> [sky|life|tv]`.
 
+## Visages et formes d'écran
+
+- **Peau** (`src/body.js`) : grain fait sur le téléphone (`pores()`), lumière qui rougit au bord des ombres. Les pores sont coupés en qualité « Fluide ». **Yeux** : ombre de la paupière et reflet du ciel. **Barbe et sourcils** : poils dessinés un par un par `hairs()` dans `tools/bodies/build.py`.
+- `node tools/screens.mjs <dossier>` joue un échange sur onze formes d'écran (petit téléphone, pliable, tablette, écran partagé, debout) et vérifie que rien n'est coupé ni superposé. `tools/menus.mjs` fait de même pour les menus, sur douze tailles ; sous 500 points de large, les longues listes défilent.
+
 ## Fluidité et détails physiques
 
 - `src/lean.js` : silhouettes simplifiées pour les ombres et le joueur éloigné, décor fixe réuni en quelques objets, cadence (60 images par seconde sur un écran à 120 Hz, finesse d'image qui s'adapte et se retient dans `cfg.res`).
